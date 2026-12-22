@@ -1,0 +1,41 @@
+*.log
+.DS_Store
+.env
+.env.backup
+.env.production
+.phpactor.json
+.phpunit.result.cache
+/.codex
+/.cursor/
+/.idea
+/.nova
+/.phpunit.cache
+/.vscode
+/.zed
+/auth.json
+/node_modules
+/public/build
+/public/fonts-manifest.dev.json
+/public/hot
+/public/storage
+/storage/*.key
+/storage/pail
+/vendor
+_ide_helper.php
+Homestead.json
+Homestead.yaml
+Thumbs.db
+
+# --- eservis-tpwf ---
+# Salinan referensi aplikasi asli (hanya untuk dibaca agen, tidak dipublikasikan)
+/_ref/
+# Sidecar WhatsApp: sesi login & data runtime
+/sidecar/wa/auth/
+/sidecar/wa/node_modules/
+/sidecar/wa/.env
+# Antigravity / agen lokal
+/.agents/
+/.gemini/
+*.sqlite
+*.sqlite-journal
+.env.testing

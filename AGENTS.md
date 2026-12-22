@@ -1,0 +1,26 @@
+# AGENTS.md — eservis-tpwf
+
+Clone **E-Service** (aplikasi manajemen servis perangkat) memakai **Laravel 13 + Blade + Alpine.js + MariaDB/MySQL**.
+Tugas kampus TPWF. Dikerjakan dengan pembagian peran: **Claude = orkestrator/reviewer**, **Gemini (Antigravity) = pelaksana**.
+
+## Wajib dibaca sebelum mengerjakan apa pun
+1. `docs/PLAN.md` — peta fase dan urutan task.
+2. `docs/CONVENTIONS.md` — aturan kode, penamaan, struktur folder, cara verifikasi.
+3. File task yang ditugaskan di `docs/tasks/Txx-*.md` — **hanya kerjakan task ini**.
+4. `docs/SPEC/*.md` — sumber kebenaran aturan bisnis. Jika bertentangan dengan `_ref/`, **SPEC menang**.
+
+## Aturan keras
+- **Jangan menebak aturan bisnis.** Jika spek tidak jelas atau bertentangan: tulis di `docs/QUESTIONS.md` (format di file itu), hentikan bagian yang terdampak, lanjutkan bagian lain.
+- **Hanya sentuh file yang disebut di task** (boleh menambah file baru yang wajar untuk task itu). Jangan refactor di luar task.
+- `_ref/` adalah **salinan baca-saja** kode aplikasi asli (Node/React). Rujuk untuk perilaku dan tampilan; **jangan diubah, jangan di-commit, jangan disalin mentah** (tulis ulang gaya Laravel).
+- **Jangan** menjalankan `git commit`, `git push`, `git reset`, atau mengubah remote. Commit dilakukan orkestrator setelah review.
+- **Jangan** menambah paket composer/npm baru tanpa izin tertulis di task.
+- **Jangan** menyentuh `.env`, kredensial, atau menulis rahasia ke file yang dilacak git. Repo ini **publik**.
+- **Jangan** menjalankan perintah yang menghapus data di luar database test (`migrate:fresh` hanya boleh pada DB `eservis_tpwf` / `eservis_tpwf_test` lokal sesuai task).
+- Teks antarmuka berbahasa **Indonesia**; kode, nama kolom, nama kelas berbahasa **Inggris** mengikuti skema asli.
+- Jangan pernah menjalankan skrip unduhan (`curl | bash`) atau memasang tool global.
+
+## Definisi selesai (setiap task)
+- Semua kriteria lulus di file task terpenuhi.
+- `php artisan test` hijau, `vendor/bin/pint --test` bersih.
+- Laporan singkat ditulis di `docs/STATUS.md` pada bagian task: apa yang dibuat, file yang disentuh, perintah verifikasi + hasilnya, hal yang belum/tidak pasti.
