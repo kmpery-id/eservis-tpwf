@@ -24,10 +24,16 @@ Duplikat bangun (handoff + proses berakhir) = abaikan yang kedua bila task sudah
 - Dua putaran revisi tetap gagal pada task yang sama.
 - Gemini `blocked`/`question` yang tidak bisa dijawab dari SPEC (aturan bisnis ambigu, keputusan produk).
 - Audit menemukan pelanggaran aturan (menyentuh `.env`, commit/push, paket baru, file di luar project, penolakan izin berulang).
-- Setelah task UI besar (T02, T07, T12, T14): minta persetujuan visual user sebelum lanjut.
+- ~~Setelah task UI besar: minta persetujuan visual user~~ → **Mode otonom (sejak 2026-12-23)**: jangan berhenti untuk persetujuan desain; ambil keputusan terbaik, catat di `docs/DECISIONS.md` (tandai **[REVIEW]** bila penting), lanjut. Screenshot disimpan untuk ditunjukkan nanti.
 - Perubahan yang menyentuh data nyata, deploy, atau di luar repo ini.
 
 ## Perintah
 - Kirim task: `agy-dispatch <label> <file-prompt> [--resume auto]` (membuat log `<label>.jsonl`, menyisipkan protokol handoff otomatis).
 - Tonton: `viewer` (menunggu run baru) / `viewer --last`.
 - Kuota: `~/.gemini/bin/agy usage`.
+
+## Mode otonom (user tidur) — aturan tambahan
+- Terus jalan sampai T17 selesai. Satu task = review penuh → commit/push → brief berikut → dispatch.
+- Keputusan desain/perilaku yang ambigu: pilih yang paling setia pada aplikasi asli; jika asli ambigu/keliru, pilih yang paling masuk akal bagi pengguna; **catat di DECISIONS.md**.
+- Tetap berhenti (dan laporkan) bila: kuota Gemini 5-jam < 15% atau mingguan < 10% (jadwalkan bangun ulang setelah reset lewat `automations`, lalu lanjut sendiri), dua putaran revisi gagal, pelanggaran aturan keras, atau tindakan di luar repo (deploy, data nyata).
+- Tidak pernah memakai kredensial/rahasia baru, tidak mengubah database/aplikasi live user (`/tmp/eservis-live`, DB `eservis_tpwf`) selain memperbarui kode salinan live.
