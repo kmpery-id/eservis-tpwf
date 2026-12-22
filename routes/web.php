@@ -3,6 +3,8 @@
 use App\Enums\Role;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\SessionStatusController;
+use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\PlaceholderController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UserController;
@@ -33,8 +35,12 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
 
     Route::middleware('office')->group(function (): void {
         Route::get('/services/new', [PlaceholderController::class, 'serviceCreate'])->name('services.create'); // TODO(T06)
-        Route::get('/customers', [PlaceholderController::class, 'customers'])->name('customers.index'); // TODO(T05)
-        Route::get('/devices', [PlaceholderController::class, 'devices'])->name('devices.index'); // TODO(T05)
+        Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
+        Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
+        Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
+        Route::get('/devices', [DeviceController::class, 'index'])->name('devices.index');
+        Route::post('/devices', [DeviceController::class, 'store'])->name('devices.store');
+        Route::put('/devices/{device}', [DeviceController::class, 'update'])->name('devices.update');
     });
 
     Route::middleware('kepala')->group(function (): void {

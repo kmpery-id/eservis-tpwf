@@ -6,7 +6,8 @@
 | T01 | Migration + model + enum + factory | selesai (lulus review Claude) | 275e086 |
 | T02 | Shell UI + komponen dasar + tema coral | selesai (lulus review Claude) | 15812ab |
 | T03 | Auth, sesi tunggal, peran, profil | selesai (lulus review Claude) | a124396 |
-| T04 | Manajemen Pengguna (Kepala Toko) | selesai (lulus review Claude) | lihat `git log` (feat(T04)) |
+| T04 | Manajemen Pengguna (Kepala Toko) | selesai (lulus review Claude) | 0381d38 |
+| T05 | Pelanggan + Perangkat (+ Phone, Format) | selesai (lulus review Claude) | lihat `git log` (feat(T05)) |
 | T02 | Shell UI, komponen dasar, tema coral | menunggu review | — |
 | T03 | Autentikasi, sesi tunggal, peran, profil | menunggu review | — |
 | T04 | Manajemen Pengguna (khusus Kepala Toko) | menunggu review | — |
@@ -20,6 +21,13 @@
 - Skema dicek langsung di MariaDB: semua CHECK aktif (harga komponen NULL, subtotal=qty*harga, enum status/peran/pembayaran/approval).
 - Audit jejak Gemini: 8 perintah (baca/grep, migrate:fresh, db:show); tidak menyentuh `.env`, tidak ada git/composer/npm, tidak keluar folder project.
 - Deviasi diterima: `session_*` pakai dateTime; `public_token` diberi indeks unik; tabel append-only hanya `created_at`.
+
+## Review T05 (orkestrator)
+- Dijalankan ulang: `php artisan test` hijau (87 test, 767 assertion), `pint --test` bersih, `npm run build` sukses.
+- E2E browser (Chrome, DB test terpisah) 26/26 setelah dua regex tes saya yang salah (teks eyebrow tampil uppercase via CSS) diverifikasi ulang tak peka huruf: paginasi 20/halaman, tambah pelanggan, duplikat nomor beda format ditolak (pesan BUAT vs UBAH sesuai asli), nomor tak valid, petunjuk "nomor mirip" (Alpine), cari nama/HP/nomor ternormalisasi, tambah/ubah perangkat (default "Laptop", pemilik+HP di detail), field wajib, cari tiap kolom, gerbang peran (teknisi → `/dashboard`, tamu → `/login`). 0 error konsol.
+- `web-check` terautentikasi: admin1 (4 hal), kepala (5 hal), teknisi1 (3 hal) — semuanya `HASIL: LULUS (0 peringatan)`.
+- Audit Gemini: 11 perintah shell, tanpa pelanggaran, 22 file dalam batas task, `denied_actions` kosong, handoff langkah terakhir. Catatan: Gemini sempat menyalakan `php artisan serve` (port 8000) sebagai bagian verifikasinya — dimatikan orkestrator.
+- Penyimpangan diterima: petunjuk "nomor mirip" baru aktif setelah ≥8 digit (aplikasi asli memicu peringatan palsu pada awalan `08`).
 
 ## Review T04 (orkestrator)
 - Dijalankan ulang: `php artisan test` hijau (67 test, 555 assertion), `pint --test` bersih, `npm run build` sukses.
@@ -114,3 +122,22 @@
   - Kolom `users.username` di MariaDB memakai kolasi bawaan tabel `utf8mb4_unicode_ci` (case-insensitive) dengan indeks unik `users_username_unique`, konsisten dengan kueri login di `LoginController`. Validasi keunikan memakai `WHERE username = ?` / `Rule::unique` sehingga duplikat ditolak bersih dengan pesan `Username sudah digunakan.` tanpa memicu SQL error 1062.
   - Komponen `confirm-dialog.blade.php` berada di luar daftar file izin T04 dan merender pesan lewat `x-text`, sehingga daftar perubahan pada konfirmasi Edit ditampilkan sebagai daftar berpoin multi-baris (`• ...`) dengan `white-space: pre-line` pada `.confirm-modal-message` di `app.css`.
   - `npm run build` dan uji interaksi dialog konfirmasi di browser diserahkan ke orkestrator sesuai batasan task.
+
+## Laporan T05 (pelaksana)
+- **Yang dibuat:**
+  - **Fondasi (`app/Support/`):** `Phone.php` (`normalize` persis `normalizeIndonesianPhone` dan `isValidIndonesian` 10–15 digit berawalan `62` tanpa ketergantungan controller) dan `Format.php` (`dateText` locale `id-ID` tanggal saja `23 Des 2026` / tanggal+jam `23 Des 2026, 00.59` di zona waktu aplikasi `Asia/Makassar` / `-` saat kosong, serta `rupiah` integer tanpa desimal `Rp 1.234.567`).
+  - **Model Scopes (`app/Models/`):** menambahkan scope `search`/`latestFirst` pada `Customer`, `withCustomerName`/`search`/`forCustomer`/`latestFirst` pada `Device`, dan `latestReceived` pada `Service`.
+  - **Domain Services (`app/Services/`):** `CustomerService.php` (paginasi 20/halaman urut `created_at DESC, id DESC`, detail beserta perangkat terbaru dulu dan maks 10 riwayat servis terbaru, create/update dalam `DB::transaction` dengan pengisian `normalized_phone` otomatis serta pengecekan duplikat terpisah untuk buat vs ubah) dan `DeviceService.php` (paginasi 20/halaman dengan `JOIN customers`, pencarian 5 kolom termasuk `customers.name`, filter `customerId`, detail beserta pemilik + HP dan maks 10 riwayat servis terbaru, create/update dalam `DB::transaction`).
+  - **FormRequest & Controller:** `StoreCustomerRequest`, `UpdateCustomerRequest`, `StoreDeviceRequest`, `UpdateDeviceRequest` (validasi + pesan Bahasa Indonesia persis asli, termasuk pesan duplikat dan `Pelanggan, jenis perangkat, merk, dan model wajib diisi.`), serta controller tipis `CustomerController` dan `DeviceController` (redirect `?selected=<id>` + flash status).
+  - **Rute (`routes/web.php`):** menghapus placeholder `/customers` dan `/devices`, mendaftarkan `GET`/`POST`/`PUT` untuk `/customers` dan `/devices` di bawah middleware `office` (tanpa rute hapus).
+  - **Views & Alpine JS:** `resources/views/customers/index.blade.php` (heading Master/Pelanggan, `.two-column`, form Tambah/Edit + petunjuk duplikat 8 digit terakhir via Alpine `customerForm`, tabel cari + paginasi, panel Detail Pelanggan + tombol Refresh + Perangkat Milik Pelanggan + Histori Service dengan tautan `url('/services/{id}')` bertanda `TODO(T07)`), `resources/views/devices/index.blade.php` (select pelanggan urut nama dengan tombol simpan nonaktif jika belum ada pelanggan, default jenis `"Laptop"`, tabel cari + dukungan filter `customerId` + paginasi, panel Detail Perangkat + Pemilik + Histori Service Perangkat), dan komponen `customerForm` di `resources/js/app.js`. Kedua halaman berfungsi penuh tanpa JavaScript. `resources/css/app.css` tidak perlu diubah karena seluruh kelas gaya asli sudah tersedia.
+  - **Test:** `tests/Unit/PhoneTest.php`, `tests/Unit/FormatTest.php`, `tests/Feature/CustomerManagementTest.php`, `tests/Feature/DeviceManagementTest.php`.
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (87 tests, 87 passed, 767 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list` → rute `/customers` dan `/devices` (`GET`, `POST`, `PUT`) menunjuk ke `CustomerController`/`DeviceController`, placeholder terhapus, tidak ada rute `DELETE`.
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/customers resources/views/devices` → **0 temuan** (tidak ada warna hex hardcoded di Blade).
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - Tautan kode servis di tabel Histori Service memakai `url('/services/' . $service->id)` bertanda `TODO(T07)` karena rute detail servis baru dibuat di T07.
+  - Petunjuk duplikat nomor HP pada form pelanggan (Alpine `customerForm`) mengecek 8 digit terakhir setelah minimal 8 digit diketik terhadap `phone` maupun `normalized_phone` pelanggan lain di halaman aktif, agar tidak memunculkan peringatan palsu saat baru mengetik awalan `08`.
+  - `npm run build` dan verifikasi visual/interaksi browser diserahkan ke orkestrator sesuai batasan task.

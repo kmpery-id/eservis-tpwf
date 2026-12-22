@@ -818,6 +818,47 @@ Alpine.data('userForm', ({
     },
 }));
 
+Alpine.data('customerForm', ({
+    currentId = 0,
+    initialPhone = '',
+    customers = [],
+} = {}) => ({
+    currentId: Number(currentId) || 0,
+    phone: String(initialPhone || ''),
+    customers: Array.isArray(customers) ? customers : [],
+
+    get duplicateHint() {
+        const digits = String(this.phone || '').replace(/\D/g, '');
+        if (digits.length < 8) {
+            return null;
+        }
+
+        const needle = digits.slice(-8);
+
+        return (
+            this.customers.find((customer) => {
+                if (Number(customer.id) === this.currentId) {
+                    return false;
+                }
+
+                const phoneDigits = String(customer.phone || '').replace(/\D/g, '');
+                const normalizedDigits = String(customer.normalized_phone || '').replace(/\D/g, '');
+
+                return phoneDigits.includes(needle) || normalizedDigits.includes(needle);
+            }) || null
+        );
+    },
+
+    get duplicateHintMessage() {
+        const match = this.duplicateHint;
+        if (!match) {
+            return '';
+        }
+
+        return `Nomor mirip/sama ditemukan: ${match.name} - ${match.phone}. Cek data existing sebelum membuat pelanggan baru.`;
+    },
+}));
+
 window.appFetch = appFetch;
 window.Alpine = Alpine;
 Alpine.start();

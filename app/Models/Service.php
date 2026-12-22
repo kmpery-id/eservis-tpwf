@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ServiceStatus;
 use Database\Factories\ServiceFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,6 +19,15 @@ class Service extends Model
     public const TYPE_GENERAL = 'Service Umum';
 
     public const TYPE_WARRANTY_CLAIM = 'Claim Garansi';
+
+    /**
+     * @param  Builder<Service>  $query
+     * @return Builder<Service>
+     */
+    public function scopeLatestReceived(Builder $query): Builder
+    {
+        return $query->orderByDesc('received_at')->orderByDesc('id');
+    }
 
     /**
      * @var list<string>

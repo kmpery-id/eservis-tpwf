@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Support;
+
+use Carbon\Carbon;
+use DateTimeInterface;
+use Throwable;
+
+final class Format
+{
+    /** @var array<int, string> */
+    private const array MONTHS = [
+        1 => 'Jan',
+        2 => 'Feb',
+        3 => 'Mar',
+        4 => 'Apr',
+        5 => 'Mei',
+        6 => 'Jun',
+        7 => 'Jul',
+        8 => 'Agu',
+        9 => 'Sep',
+        10 => 'Okt',
+        11 => 'Nov',
+        12 => 'Des',
+    ];
+
+    private const string DATE_ONLY_PATTERN = '/^\d{4}-\d{2}-\d{2}$/';
+
+    public static function dateText(DateTimeInterface|string|null $value): string
+    {
+        if ($value === null) {
+            return '-';
+        }
+
+        $timezone = self::timezone();
+
+        if ($value instanceof DateTimeInterface) {
+            return self::formatDateTime(Carbon::instance($value)->timezone($timezone));
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return '-';
+        }
+
+        if (preg_match(self::DATE_ONLY_PATTERN, $trimmed) === 1) {
+            $parsed = Carbon::createFromFormat('!Y-m-d', $trimmed, $timezone);
+            if ($parsed === false || $parsed->format('Y-m-d') !== $trimmed) {
+                return $value;
+            }
+
+            return self::formatDateOnly($parsed);
+        }
+
+        try {
+            $parsed = Carbon::parse($trimmed, $timezone)->timezone($timezone);
+        } catch (Throwable) {
+            return $value;
+        }
+
+        return self::formatDateTime($parsed);
+    }
+
+    public static function rupiah(int $amount): string
+    {
+        $prefix = $amount < 0 ? '-Rp ' : 'Rp ';
+
+        return $prefix.number_format(abs($amount), 0, ',', '.');
+    }
+
+    private static function timezone(): string
+    {
+        if (function_exists('app') && app()->bound('config')) {
+            return (string) config('app.timezone', 'Asia/Makassar');
+        }
+
+        return 'Asia/Makassar';
+    }
+
+    private static function formatDateOnly(Carbon $date): string
+    {
+        $month = self::MONTHS[$date->month] ?? $date->format('M');
+
+        return "{$date->day} {$month} {$date->year}";
+    }
+
+    private static function formatDateTime(Carbon $date): string
+    {
+        return self::formatDateOnly($date).', '.$date->format('H.i');
+    }
+}
