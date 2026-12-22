@@ -3,16 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ActivityType;
+use App\Enums\DiagnosisSubmission;
 use App\Enums\Role;
 use App\Enums\ServiceStatus;
 use App\Http\Requests\Services\AssignTechnicianRequest;
 use App\Http\Requests\Services\StoreServiceIntakeRequest;
+use App\Models\Diagnosis;
 use App\Models\Service;
 use App\Models\ServiceActivity;
 use App\Models\User;
 use App\Services\FinancialSummary;
 use App\Services\ServiceIntakeService;
 use App\Services\ServiceListQuery;
+use App\Services\ServiceStatusService;
 use App\Services\TicketAssignmentService;
 use App\Support\BackUrl;
 use Illuminate\Http\RedirectResponse;
@@ -103,6 +106,9 @@ class ServiceController extends Controller
             'creator',
             'items',
             'payments',
+            'diagnoses' => fn ($query) => $query
+                ->orderBy('created_at')
+                ->orderBy('id'),
             'statusHistory' => fn ($query) => $query
                 ->with('changer')
                 ->orderBy('created_at')
@@ -121,6 +127,51 @@ class ServiceController extends Controller
 
         $isOffice = $actor->isOffice();
         $isTechnician = $actor->isTechnician();
+        $isAssignedTechnician = $isTechnician && $service->technician_id === $actor->id;
+        $isTerminalService = ServiceStatusService::isTerminal($service->status);
+        $isDoneForTechnician = $isAssignedTechnician && $service->status === ServiceStatus::SELESAI;
+        $canTechnicianAddDiagnosis = $isAssignedTechnician && ! $isTerminalService;
+        $diagnoses = $service->diagnoses;
+        $latestDiagnosis = $diagnoses->last();
+        $hasReviewedDiagnosis = $diagnoses->contains(
+            static fn (Diagnosis $row): bool => $row->submission_status === DiagnosisSubmission::REVIEWED,
+        );
+
+        $editingDiagnosis = null;
+        if ($canTechnicianAddDiagnosis) {
+            $requestedEditId = $request->query('edit_diagnosis');
+            if (is_scalar($requestedEditId) && ctype_digit((string) $requestedEditId)) {
+                $candidate = $diagnoses->firstWhere('id', (int) $requestedEditId);
+                if (
+                    $candidate instanceof Diagnosis
+                    && $candidate->technician_id === $actor->id
+                    && $candidate->submission_status === DiagnosisSubmission::DRAFT
+                ) {
+                    $editingDiagnosis = $candidate;
+                }
+            }
+
+            if ($editingDiagnosis === null && $request->old('_diagnosis_form') === 'edit') {
+                $oldEditId = $request->old('_diagnosis_id');
+                if (is_scalar($oldEditId) && ctype_digit((string) $oldEditId)) {
+                    $candidate = $diagnoses->firstWhere('id', (int) $oldEditId);
+                    if (
+                        $candidate instanceof Diagnosis
+                        && $candidate->technician_id === $actor->id
+                        && $candidate->submission_status === DiagnosisSubmission::DRAFT
+                    ) {
+                        $editingDiagnosis = $candidate;
+                    }
+                }
+            }
+        }
+
+        $openDiagnosisForm = $canTechnicianAddDiagnosis && (
+            $editingDiagnosis !== null
+            || $request->boolean('add_diagnosis')
+            || in_array($request->old('_diagnosis_form'), ['create', 'edit'], true)
+        );
+
         $isTicketOwner = $service->created_by === $actor->id;
         $canOperate = $actor->can('operate', $service);
         $canTransfer = $actor->can('transfer', $service);
@@ -161,6 +212,15 @@ class ServiceController extends Controller
             'currentUser' => $actor,
             'isOffice' => $isOffice,
             'isTechnician' => $isTechnician,
+            'isAssignedTechnician' => $isAssignedTechnician,
+            'isTerminalService' => $isTerminalService,
+            'isDoneForTechnician' => $isDoneForTechnician,
+            'canTechnicianAddDiagnosis' => $canTechnicianAddDiagnosis,
+            'diagnoses' => $diagnoses,
+            'latestDiagnosis' => $latestDiagnosis,
+            'hasReviewedDiagnosis' => $hasReviewedDiagnosis,
+            'editingDiagnosis' => $editingDiagnosis,
+            'openDiagnosisForm' => $openDiagnosisForm,
             'isClaimTicket' => $isClaimTicket,
             'canOperate' => $canOperate,
             'canTransfer' => $canTransfer,

@@ -1355,6 +1355,71 @@ Alpine.data('transferTicketForm', ({
     },
 }));
 
+Alpine.data('diagnosisPanel', ({
+    showForm = false,
+    editingId = null,
+    createUrl = '',
+    editableMap = {},
+    diagnosis = '',
+    damageFound = '',
+    recommendedAction = '',
+    technicianNote = '',
+} = {}) => ({
+    showForm: Boolean(showForm),
+    editingId: editingId !== null && editingId !== '' ? Number(editingId) : null,
+    createUrl: String(createUrl || ''),
+    editableMap: editableMap && typeof editableMap === 'object' ? editableMap : {},
+    diagnosis: String(diagnosis || ''),
+    damageFound: String(damageFound || ''),
+    recommendedAction: String(recommendedAction || ''),
+    technicianNote: String(technicianNote || ''),
+
+    get formAction() {
+        if (this.editingId !== null) {
+            const item = this.editableMap[this.editingId] || this.editableMap[String(this.editingId)];
+            if (item && item.updateUrl) {
+                return item.updateUrl;
+            }
+        }
+
+        return this.createUrl;
+    },
+
+    openCreate() {
+        this.editingId = null;
+        this.diagnosis = '';
+        this.damageFound = '';
+        this.recommendedAction = '';
+        this.technicianNote = '';
+        this.showForm = true;
+        this.$nextTick(() => this.$refs.diagnosisInput?.focus());
+    },
+
+    openEdit(id) {
+        const item = this.editableMap[id] || this.editableMap[String(id)];
+        if (!item) {
+            return;
+        }
+
+        this.editingId = Number(item.id);
+        this.diagnosis = String(item.diagnosis || '');
+        this.damageFound = String(item.damage_found || '');
+        this.recommendedAction = String(item.recommended_action || '');
+        this.technicianNote = String(item.technician_note || '');
+        this.showForm = true;
+        this.$nextTick(() => this.$refs.diagnosisInput?.focus());
+    },
+
+    cancel() {
+        this.editingId = null;
+        this.diagnosis = '';
+        this.damageFound = '';
+        this.recommendedAction = '';
+        this.technicianNote = '';
+        this.showForm = false;
+    },
+}));
+
 Alpine.data('photoLightbox', () => ({
     open: false,
     url: '',

@@ -9,7 +9,9 @@
 | T04 | Manajemen Pengguna (Kepala Toko) | selesai (lulus review Claude) | 0381d38 |
 | T05 | Pelanggan + Perangkat (+ Phone, Format) | selesai (lulus review Claude) | 85eef47 |
 | T06 | Intake servis + foto kondisi awal | selesai (lulus review Claude) | d42d7a6 |
-| T07 | Daftar tiket + detail (kerangka) + Alihkan Tiket + FinancialSummary | selesai (lulus review Claude) | lihat `git log` (feat(T07)) |
+| T07 | Daftar tiket + detail (kerangka) + Alihkan Tiket + FinancialSummary | selesai (lulus review Claude) | 2c8e669 |
+| T08 | Pemeriksaan & diagnosis oleh Teknisi | selesai (lulus review Claude) | lihat `git log` (feat(T08)) |
+| T08 | Pemeriksaan & Diagnosis oleh Teknisi | menunggu review | — |
 | T02 | Shell UI, komponen dasar, tema coral | menunggu review | — |
 | T03 | Autentikasi, sesi tunggal, peran, profil | menunggu review | — |
 | T04 | Manajemen Pengguna (khusus Kepala Toko) | menunggu review | — |
@@ -23,6 +25,12 @@
 - Skema dicek langsung di MariaDB: semua CHECK aktif (harga komponen NULL, subtotal=qty*harga, enum status/peran/pembayaran/approval).
 - Audit jejak Gemini: 8 perintah (baca/grep, migrate:fresh, db:show); tidak menyentuh `.env`, tidak ada git/composer/npm, tidak keluar folder project.
 - Deviasi diterima: `session_*` pakai dateTime; `public_token` diberi indeks unik; tabel append-only hanya `created_at`.
+
+## Review T08 (orkestrator)
+- Dijalankan ulang: `php artisan test` hijau (159 test, 1578 assertion), `pint --test` bersih, `npm run build` sukses.
+- E2E browser (Teknisi/Admin/teknisi lain, DB test terpisah) **28/28**: Mulai Pemeriksaan → DICEK (+riwayat), validasi diagnosis <3 huruf, simpan DRAFT, Edit mengisi form, update draft, **dialog konfirmasi "Ajukan diagnosis ke Admin?"** → SUBMITTED + tiket `MENUNGGU_REVIEW_ADMIN` + riwayat, tombol Edit/Ajukan hilang setelah diajukan, tambah diagnosis dari MASUK → otomatis DICEK + riwayat, teknisi lain "Mode lihat saja" (POST ditolak 404), Admin tak melihat panel & POST ditolak 403, tiket terminal menolak (422 pesan persis), start-check bukan dari MASUK ditolak, label "Diagnosis Tambahan" setelah REVIEWED. 0 error konsol.
+- `web-check` terautentikasi (teknisi1, admin1, kepala; 4 halaman × desktop+mobile): `HASIL: LULUS (0 peringatan)` ×3.
+- Audit Gemini: 13 perintah shell, tanpa pelanggaran, 13 file, `denied_actions` kosong, handoff langkah terakhir.
 
 ## Review T07 (orkestrator)
 - Dijalankan ulang: `php artisan test` hijau (145 test, 1360 assertion), `pint --test` bersih, `npm run build` sukses.
@@ -159,6 +167,36 @@
   - Petunjuk duplikat nomor HP pada form pelanggan (Alpine `customerForm`) mengecek 8 digit terakhir setelah minimal 8 digit diketik terhadap `phone` maupun `normalized_phone` pelanggan lain di halaman aktif, agar tidak memunculkan peringatan palsu saat baru mengetik awalan `08`.
   - `npm run build` dan verifikasi visual/interaksi browser diserahkan ke orkestrator sesuai batasan task.
 
+## Laporan T08 (pelaksana)
+- **Yang dibuat:**
+  - **Domain Service, FormRequest, Controller, & Rute:**
+    - `app/Services/DiagnosisService.php` — satu pintu aksi teknisi (`ensureTechnicianAssigned`, `startCheck`, `create`, `update`, `submit`) seluruhnya dalam transaksi DB dan seluruh transisi status lewat `ServiceStatusService::transition`:
+      - Non-Teknisi (`ADMIN_SERVICE`/`KEPALA_TOKO`) → 403 `Akses tidak diizinkan.`; Teknisi bukan penugasan → 404 `Service tidak ditemukan atau bukan tugas Anda.`; diagnosis bukan milik teknisi → 403 `Diagnosis bukan milik teknisi ini.`.
+      - `startCheck`: khusus status `MASUK` (selain itu `Pemeriksaan hanya dapat dimulai dari status MASUK.`) → `DICEK` + riwayat `Teknisi mulai pemeriksaan.`.
+      - `create`: tolak tiket terminal (`Tiket sudah tidak dapat ditambahkan diagnosis baru.`), simpan `DRAFT`; bila status tiket `MASUK` otomatis pindah ke `DICEK` + riwayat `Teknisi menambahkan diagnosis dan mulai pemeriksaan.`; mengizinkan diagnosis tambahan setelah ada diagnosis `REVIEWED`.
+      - `update`: tolak tiket terminal (`Tiket selesai tidak dapat mengubah diagnosis.`), cek pemilik, tolak non-`DRAFT` (`Diagnosis yang sudah diajukan tidak dapat diedit langsung.`).
+      - `submit`: cek pemilik, tolak non-`DRAFT` (`Hanya diagnosis DRAFT yang dapat diajukan.`) → `SUBMITTED` + `submitted_at`, tiket → `MENUNGGU_REVIEW_ADMIN` + riwayat `Diagnosis dikirim ke Admin Service.`.
+    - `app/Http/Requests/Services/DiagnosisRequest.php` — otorisasi peran/penugasan/kepemilikan, trim input, `diagnosis` wajib ≥3 huruf, 3 kolom opsional nullable, error bag `diagnosis`.
+    - `app/Http/Controllers/DiagnosisController.php` — controller tipis untuk `startCheck`, `store`, `update`, `submit` (mempertahankan `?back=` yang tervalidasi).
+    - `routes/web.php` — menambahkan `POST /services/{service}/start-check`, `POST /services/{service}/diagnoses`, `PUT /diagnoses/{diagnosis}`, `POST /diagnoses/{diagnosis}/submit` di grup `auth` + `valid.session`.
+    - `app/Http/Controllers/ServiceController.php` — eager-load `diagnoses` terurut `created_at ASC, id ASC` (tanpa N+1) serta menyiapkan state `isAssignedTechnician`, `isTerminalService`, `isDoneForTechnician`, `canTechnicianAddDiagnosis`, `latestDiagnosis`, `hasReviewedDiagnosis`, `editingDiagnosis` (`?edit_diagnosis=` & `old`), dan `openDiagnosisForm` (`?add_diagnosis=1` / `?edit_diagnosis=` / gagal validasi).
+  - **Komponen, Tampilan, & Alpine JS:**
+    - `resources/views/components/collapsible-section.blade.php` — komponen Blade `x-collapsible-section` berbasis `<details class="collapse-panel">` + `<summary>` + `.collapse-content`.
+    - `resources/views/services/partials/_sidebar.blade.php` — blok samping `Progress Pengerjaan` khusus peran `TEKNISI` (`Status Pengerjaan`, `Status Diagnosis` dengan fallback `Belum ada diagnosis`, hint mode lihat saja untuk teknisi lain, tombol `Mulai Pemeriksaan` saat ditugaskan & `MASUK`; tanpa tombol progres lanjutan T11).
+    - `resources/views/services/partials/_diagnosis-panel.blade.php` & `resources/views/services/show.blade.php` — panel `Diagnosis` (collapsible, default buka, meta `n data`) khusus peran `TEKNISI`, tombol `Tambah Diagnosis` / `Diagnosis Tambahan`, form tambah/edit berfungsi penuh tanpa JS (`?add_diagnosis=1`, `?edit_diagnosis={id}`, `_method` PUT dinamis), tabel `Diagnosis | Rekomendasi | Status | Aksi` dengan tombol `Edit` dan `Ajukan ke Admin` (plus dialog konfirmasi via `confirmSubmit`) hanya untuk `DRAFT` milik sendiri pada tiket non-terminal.
+    - `resources/js/app.js` — komponen Alpine `diagnosisPanel` untuk peningkatan interaksi buka/edit/batal form tanpa reload. `resources/css/app.css` tidak diubah karena seluruh kelas gaya asli sudah tersedia.
+  - **Test:**
+    - `tests/Unit/DiagnosisServiceTest.php` (7 test mencakup seluruh cabang aturan bisnis, transisi, riwayat, diagnosis tambahan pasca-review, dan otorisasi `DiagnosisService`).
+    - `tests/Feature/DiagnosisTest.php` (6 test mencakup otorisasi tamu/office/teknisi lain/alih tugas, alur lengkap HTTP + riwayat status, auto-`DICEK` saat tambah diagnosis dari `MASUK`, validasi `diagnosis` kosong/<3, seluruh guard bisnis HTTP, tampilan per peran termasuk `?edit_diagnosis=` dan penyembunyian tombol pada tiket selesai).
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (159 tests, 159 passed, 1578 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list --path=diagnoses` & `--path=services` → keempat rute T08 terdaftar benar.
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/services resources/views/components/collapsible-section.blade.php` → **0 temuan**.
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - Di `_ref/frontend/src/features/services/ServiceDetailPage.tsx` baris 1410 kondisi tombol Edit/Ajukan memakai `!isDoneForTechnician` (`status !== SELESAI`); di sini diselaraskan dengan guard backend `DiagnosisService::update` & brief T08 (`$canTechnicianAddDiagnosis && $row->technician_id === $currentUser->id && $row->submission_status === DRAFT`) sehingga juga menyembunyikan tombol pada seluruh status terminal maupun draft milik teknisi sebelumnya setelah pengalihan tiket.
+  - `npm run build` dan uji interaksi browser diserahkan ke orkestrator sesuai batasan task.
+
 ## Laporan T06 (pelaksana)
 - **Yang dibuat:**
   - **Support & Domain Services:** `app/Support/PublicToken.php` (`generate(18)` alfanumerik aman via `random_int` + `generatePhotoToken()` 48 hex), `app/Services/ServiceCodeGenerator.php` (`service_counters` + `lockForUpdate`, format `SRV-<tahun>-<0001>`, reset per tahun), `app/Services/PhotoStorage.php` (simpan di disk privat `local` direktori `service-photos` dengan nama `uuid.ext`, validasi mime JPG/PNG/WebP, ukuran >0 s/d 5 MB, cleanup otomatis bila gagal, streaming respons dengan `Cache-Control: private, max-age=3600`), `app/Services/ServiceIntakeService.php` (satu transaksi DB + cleanup file bila rollback: cari/pakai ulang pelanggan berdasarkan `normalized_phone` + update alamat bila diisi, selalu buat perangkat baru, `estimated_cost = 0`, `wa_notify = true`, validasi teknisi aktif, aturan Claim Garansi termasuk status `CLAIM_GARANSI` + teknisi null + tolak DP + 2 riwayat status, dukungan DP backend -> `payments` tipe `DP`, riwayat `MASUK`, aktivitas `INTAKE` + foto).
@@ -205,3 +243,33 @@
 - **Catatan / hal yang perlu dicermati reviewer:**
   - `POST /services/{service}/assign-technician` mengecek `ServicePolicy::operate` pada `AssignTechnicianRequest::authorize()` (mengembalikan 403 dengan pesan kepemilikan persis asli untuk admin lain), sementara guard status `CLAIM_GARANSI`/terminal divalidasi di `TicketAssignmentService::assign()` ke error bag `transfer` (sehingga pesan galat tampil rapi sebagai `.error-text` bila terjadi kondisi balapan); `ServicePolicy::transfer` dipakai untuk visibilitas blok Alihkan Tiket dan diuji langsung di `TicketAssignmentTest`.
   - `npm run build` dan verifikasi visual/interaksi browser diserahkan ke orkestrator sesuai batasan task.
+
+## Laporan T08 (pelaksana)
+- **Yang dibuat:**
+  - **Domain Service, FormRequest, Controller, & Rute:**
+    - `app/Services/DiagnosisService.php` — satu pintu aksi teknisi (`ensureTechnicianAssigned`, `startCheck`, `create`, `update`, `submit`) seluruhnya dalam transaksi DB dan seluruh transisi status lewat `ServiceStatusService::transition`:
+      - Non-Teknisi (`ADMIN_SERVICE`/`KEPALA_TOKO`) → 403 `Akses tidak diizinkan.`; Teknisi bukan penugasan → 404 `Service tidak ditemukan atau bukan tugas Anda.`; diagnosis bukan milik teknisi → 403 `Diagnosis bukan milik teknisi ini.`.
+      - `startCheck`: khusus status `MASUK` (selain itu `Pemeriksaan hanya dapat dimulai dari status MASUK.`) → `DICEK` + riwayat `Teknisi mulai pemeriksaan.`.
+      - `create`: tolak tiket terminal (`Tiket sudah tidak dapat ditambahkan diagnosis baru.`), simpan `DRAFT`; bila status tiket `MASUK` otomatis pindah ke `DICEK` + riwayat `Teknisi menambahkan diagnosis dan mulai pemeriksaan.`; mengizinkan diagnosis tambahan setelah ada diagnosis `REVIEWED`.
+      - `update`: tolak tiket terminal (`Tiket selesai tidak dapat mengubah diagnosis.`), cek pemilik, tolak non-`DRAFT` (`Diagnosis yang sudah diajukan tidak dapat diedit langsung.`).
+      - `submit`: cek pemilik, tolak non-`DRAFT` (`Hanya diagnosis DRAFT yang dapat diajukan.`) → `SUBMITTED` + `submitted_at`, tiket → `MENUNGGU_REVIEW_ADMIN` + riwayat `Diagnosis dikirim ke Admin Service.`.
+    - `app/Http/Requests/Services/DiagnosisRequest.php` — otorisasi peran/penugasan/kepemilikan, trim input, `diagnosis` wajib ≥3 huruf, 3 kolom opsional nullable, error bag `diagnosis`.
+    - `app/Http/Controllers/DiagnosisController.php` — controller tipis untuk `startCheck`, `store`, `update`, `submit` (mempertahankan `?back=` yang tervalidasi).
+    - `routes/web.php` — menambahkan `POST /services/{service}/start-check`, `POST /services/{service}/diagnoses`, `PUT /diagnoses/{diagnosis}`, `POST /diagnoses/{diagnosis}/submit` di grup `auth` + `valid.session`.
+    - `app/Http/Controllers/ServiceController.php` — eager-load `diagnoses` terurut `created_at ASC, id ASC` (tanpa N+1) serta menyiapkan state `isAssignedTechnician`, `isTerminalService`, `isDoneForTechnician`, `canTechnicianAddDiagnosis`, `latestDiagnosis`, `hasReviewedDiagnosis`, `editingDiagnosis` (`?edit_diagnosis=` & `old`), dan `openDiagnosisForm` (`?add_diagnosis=1` / `?edit_diagnosis=` / gagal validasi).
+  - **Komponen, Tampilan, & Alpine JS:**
+    - `resources/views/components/collapsible-section.blade.php` — komponen Blade `x-collapsible-section` berbasis `<details class="collapse-panel">` + `<summary>` + `.collapse-content`.
+    - `resources/views/services/partials/_sidebar.blade.php` — blok samping `Progress Pengerjaan` khusus peran `TEKNISI` (`Status Pengerjaan`, `Status Diagnosis` dengan fallback `Belum ada diagnosis`, hint mode lihat saja untuk teknisi lain, tombol `Mulai Pemeriksaan` saat ditugaskan & `MASUK`; tanpa tombol progres lanjutan T11).
+    - `resources/views/services/partials/_diagnosis-panel.blade.php` & `resources/views/services/show.blade.php` — panel `Diagnosis` (collapsible, default buka, meta `n data`) khusus peran `TEKNISI`, tombol `Tambah Diagnosis` / `Diagnosis Tambahan`, form tambah/edit berfungsi penuh tanpa JS (`?add_diagnosis=1`, `?edit_diagnosis={id}`, `_method` PUT dinamis), tabel `Diagnosis | Rekomendasi | Status | Aksi` dengan tombol `Edit` dan `Ajukan ke Admin` (plus dialog konfirmasi via `confirmSubmit`) hanya untuk `DRAFT` milik sendiri pada tiket non-terminal.
+    - `resources/js/app.js` — komponen Alpine `diagnosisPanel` untuk peningkatan interaksi buka/edit/batal form tanpa reload. `resources/css/app.css` tidak diubah karena seluruh kelas gaya asli sudah tersedia.
+  - **Test:**
+    - `tests/Unit/DiagnosisServiceTest.php` (7 test mencakup seluruh cabang aturan bisnis, transisi, riwayat, diagnosis tambahan pasca-review, dan otorisasi `DiagnosisService`).
+    - `tests/Feature/DiagnosisTest.php` (6 test mencakup otorisasi tamu/office/teknisi lain/alih tugas, alur lengkap HTTP + riwayat status, auto-`DICEK` saat tambah diagnosis dari `MASUK`, validasi `diagnosis` kosong/<3, seluruh guard bisnis HTTP, tampilan per peran termasuk `?edit_diagnosis=` dan penyembunyian tombol pada tiket selesai).
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (159 tests, 159 passed, 1578 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list --path=diagnoses` & `--path=services` → keempat rute T08 terdaftar benar.
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/services resources/views/components/collapsible-section.blade.php` → **0 temuan**.
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - Di `_ref/frontend/src/features/services/ServiceDetailPage.tsx` baris 1410 kondisi tombol Edit/Ajukan memakai `!isDoneForTechnician` (`status !== SELESAI`); di sini diselaraskan dengan guard backend `DiagnosisService::update` & brief T08 (`$canTechnicianAddDiagnosis && $row->technician_id === $currentUser->id && $row->submission_status === DRAFT`) sehingga juga menyembunyikan tombol pada seluruh status terminal maupun draft milik teknisi sebelumnya setelah pengalihan tiket.
+  - `npm run build` dan uji interaksi browser diserahkan ke orkestrator sesuai batasan task.

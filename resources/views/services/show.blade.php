@@ -36,6 +36,10 @@
             <p class="error-text" role="alert">{{ $errors->transfer->first() }}</p>
         @endif
 
+        @if ($errors->diagnosis->any() && ! in_array(old('_diagnosis_form'), ['create', 'edit'], true))
+            <p class="error-text" role="alert">{{ $errors->diagnosis->first() }}</p>
+        @endif
+
         <div class="ticket-hero panel">
             <div>
                 <div class="ticket-hero-title">
@@ -119,7 +123,11 @@
                 @include('services.partials._sidebar')
             </div>
 
-            {{-- Slot panel diagnosis (T08), estimasi & biaya (T09), pembayaran (T10) disisipkan di sini. --}}
+            @if ($isTechnician)
+                @include('services.partials._diagnosis-panel')
+            @endif
+
+            {{-- Slot panel estimasi & biaya (T09), pembayaran (T10) disisipkan di sini. --}}
             @if ($isTechnician || $isClaimTicket)
                 @include('services.partials._activity-panel')
             @endif

@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\SessionStatusController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeviceController;
+use App\Http\Controllers\DiagnosisController;
 use App\Http\Controllers\PhotoController;
 use App\Http\Controllers\PlaceholderController;
 use App\Http\Controllers\ProfileController;
@@ -37,6 +38,18 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
     Route::get('/dashboard', [PlaceholderController::class, 'dashboard'])->name('dashboard'); // TODO(T13)
     Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
     Route::get('/services/{service}', [ServiceController::class, 'show'])->whereNumber('service')->name('services.show');
+    Route::post('/services/{service}/start-check', [DiagnosisController::class, 'startCheck'])
+        ->whereNumber('service')
+        ->name('services.start-check');
+    Route::post('/services/{service}/diagnoses', [DiagnosisController::class, 'store'])
+        ->whereNumber('service')
+        ->name('services.diagnoses.store');
+    Route::put('/diagnoses/{diagnosis}', [DiagnosisController::class, 'update'])
+        ->whereNumber('diagnosis')
+        ->name('diagnoses.update');
+    Route::post('/diagnoses/{diagnosis}/submit', [DiagnosisController::class, 'submit'])
+        ->whereNumber('diagnosis')
+        ->name('diagnoses.submit');
 
     Route::middleware('office')->group(function (): void {
         Route::get('/services/new', [ServiceController::class, 'create'])->name('services.create');

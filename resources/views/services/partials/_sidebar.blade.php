@@ -143,5 +143,35 @@
         </div>
     @endif
 
-    {{-- Slot blok Progress Pengerjaan (Teknisi) ditambahkan di T08/T11. --}}
+    @if ($isTechnician)
+        <div class="side-block">
+            <h3>Progress Pengerjaan</h3>
+            <dl class="side-detail-list">
+                <dt>Status Pengerjaan</dt>
+                <dd>{{ StatusLabel::text($service->status) }}</dd>
+
+                <dt>Status Diagnosis</dt>
+                <dd>{{ $latestDiagnosis ? StatusLabel::text($latestDiagnosis->submission_status) : 'Belum ada diagnosis' }}</dd>
+            </dl>
+
+            @if (! $isAssignedTechnician)
+                <p class="field-hint">Mode lihat saja. Aksi hanya tersedia untuk teknisi yang ditugaskan.</p>
+            @endif
+
+            @if ($isAssignedTechnician && $service->status === \App\Enums\ServiceStatus::MASUK)
+                <form
+                    class="side-actions"
+                    method="POST"
+                    action="{{ route('services.start-check', $service) }}"
+                >
+                    @csrf
+                    @if ($backUrl !== \App\Support\BackUrl::DEFAULT_SERVICES_PATH)
+                        <input type="hidden" name="back" value="{{ $backUrl }}">
+                    @endif
+                    <button class="primary-button full-button" type="submit">Mulai Pemeriksaan</button>
+                </form>
+            @endif
+            {{-- Slot tombol progres lanjutan (Lanjutkan Pengerjaan/Menunggu Komponen/Tandai Selesai) ditambahkan di T11. --}}
+        </div>
+    @endif
 </aside>
