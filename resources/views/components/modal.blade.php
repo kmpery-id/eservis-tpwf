@@ -6,6 +6,7 @@
     'size' => null,
     'closeable' => true,
     'label' => null,
+    'open' => false,
 ])
 
 @php
@@ -13,7 +14,7 @@
 @endphp
 
 <dialog
-    x-data="modalLayer({ name: @js($name), closeable: @js((bool) $closeable) })"
+    x-data="modalLayer({ name: @js($name), closeable: @js((bool) $closeable), initialOpen: @js((bool) $open) })"
     x-modelable="open"
     x-ref="dialog"
     aria-label="{{ $label ?? $title ?? 'Dialog' }}"

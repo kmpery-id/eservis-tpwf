@@ -113,7 +113,7 @@ Alpine.store('confirm', {
     },
 });
 
-Alpine.data('modalLayer', ({ name = null, closeable = true } = {}) => ({
+Alpine.data('modalLayer', ({ name = null, closeable = true, initialOpen = false } = {}) => ({
     name,
     closeable,
     open: false,
@@ -139,6 +139,10 @@ Alpine.data('modalLayer', ({ name = null, closeable = true } = {}) => ({
                 this._closeDialog();
             }
         });
+
+        if (initialOpen) {
+            this.$nextTick(() => this.show());
+        }
     },
 
     show() {
@@ -1492,6 +1496,147 @@ Alpine.data('photoLightbox', () => ({
     },
 }));
 
+const nominalFormatter = new Intl.NumberFormat('id-ID', {
+    maximumFractionDigits: 0,
+});
+
+const nominal = {
+    format(value) {
+        const parsed = Number(value) || 0;
+        return parsed > 0 ? nominalFormatter.format(parsed) : '';
+    },
+    parse(value) {
+        return Number(String(value || '').replace(/\D/g, '')) || 0;
+    },
+};
+
+Alpine.data('estimatePanel', ({
+    showComponentForm = false,
+    editingItemId = null,
+    createItemUrl = '',
+    editableFees = {},
+    feeName = '',
+    feeQty = '1',
+    feeUnitPrice = 0,
+    feeDescription = '',
+} = {}) => ({
+    showComponentForm: Boolean(showComponentForm),
+    editingItemId:
+        editingItemId !== null && editingItemId !== '' ? Number(editingItemId) : null,
+    createItemUrl: String(createItemUrl || ''),
+    editableFees:
+        editableFees && typeof editableFees === 'object' ? editableFees : {},
+    feeName: String(feeName || ''),
+    feeQty: String(feeQty || '1'),
+    feeUnitPrice: Number(feeUnitPrice) || 0,
+    feePriceDisplay: nominal.format(Number(feeUnitPrice) || 0),
+    feeDescription: String(feeDescription || ''),
+
+    get feeFormAction() {
+        if (this.editingItemId !== null) {
+            const item =
+                this.editableFees[this.editingItemId] ||
+                this.editableFees[String(this.editingItemId)];
+            if (item && item.updateUrl) {
+                return item.updateUrl;
+            }
+        }
+
+        return this.createItemUrl;
+    },
+
+    openComponentForm() {
+        this.showComponentForm = true;
+        this.$nextTick(() => this.$refs.componentNameInput?.focus());
+    },
+
+    closeComponentForm() {
+        this.showComponentForm = false;
+    },
+
+    onPriceInput(event) {
+        const parsed = nominal.parse(event?.target?.value ?? this.feePriceDisplay);
+        this.feeUnitPrice = parsed;
+        this.feePriceDisplay = nominal.format(parsed);
+    },
+
+    startEditFee(id) {
+        const item = this.editableFees[id] || this.editableFees[String(id)];
+        if (!item) {
+            return;
+        }
+
+        this.editingItemId = Number(item.id);
+        this.feeName = String(item.item_name || '');
+        this.feeQty = String(item.qty || 1);
+        this.feeUnitPrice = Number(item.unit_price) || 0;
+        this.feePriceDisplay = nominal.format(this.feeUnitPrice);
+        this.feeDescription = String(item.description || '');
+        this.$nextTick(() => this.$refs.feeNameInput?.focus());
+    },
+
+    cancelEditFee() {
+        this.editingItemId = null;
+        this.feeName = '';
+        this.feeQty = '1';
+        this.feeUnitPrice = 0;
+        this.feePriceDisplay = '';
+        this.feeDescription = '';
+    },
+}));
+
+Alpine.data('approvalForm', ({
+    serviceCode = '',
+    decision = 'APPROVED',
+    totalFormatted = 'Rp 0',
+} = {}) => ({
+    serviceCode: String(serviceCode || ''),
+    decision: String(decision || 'APPROVED'),
+    totalFormatted: String(totalFormatted || 'Rp 0'),
+
+    async handleSubmit(event) {
+        event.preventDefault();
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) {
+            return;
+        }
+
+        const isApproved = this.decision === 'APPROVED';
+        const isRejected = this.decision === 'REJECTED';
+
+        const title = isApproved
+            ? 'Catat pengajuan disetujui?'
+            : isRejected
+              ? 'Catat pengajuan ditolak?'
+              : 'Catat permintaan revisi?';
+
+        const message = isApproved
+            ? `Keputusan pelanggan dicatat sebagai DISETUJUI dengan total pengajuan jasa ${this.totalFormatted} dan teknisi dapat melanjutkan pengerjaan sesuai rincian biaya.`
+            : isRejected
+              ? `Keputusan pelanggan dicatat sebagai DITOLAK (total pengajuan jasa ${this.totalFormatted}). Pengerjaan sesuai pengajuan ini tidak dilanjutkan.`
+              : `Pengajuan (total pengajuan jasa ${this.totalFormatted}) dikembalikan untuk direvisi sebelum diajukan ulang ke pelanggan.`;
+
+        const confirmLabel = isApproved
+            ? 'Ya, Disetujui'
+            : isRejected
+              ? 'Ya, Ditolak'
+              : 'Ya, Minta Revisi';
+
+        const confirmed = await this.$store.confirm.ask({
+            eyebrow: this.serviceCode,
+            title,
+            message,
+            confirmLabel,
+            tone: isRejected ? 'danger' : 'primary',
+        });
+
+        if (confirmed) {
+            form.submit();
+        }
+    },
+}));
+
+window.nominal = nominal;
 window.appFetch = appFetch;
 window.Alpine = Alpine;
 Alpine.start();

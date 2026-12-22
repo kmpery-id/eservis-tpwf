@@ -52,7 +52,21 @@
                 <p>Masuk {{ Format::dateText($service->received_at) }}</p>
             </div>
             <div class="ticket-hero-meta">
-                {{-- Slot aksi hero ditambahkan di T09 (Approval), T15 (Tanda Terima), T16 (WhatsApp). --}}
+                @if ($canShowApprovalButton)
+                    <div class="ticket-hero-actions">
+                        {{-- Slot Tanda Terima (T15) dan WhatsApp (T16) disisipkan di sini. --}}
+                        <button
+                            aria-controls="approval-modal"
+                            aria-haspopup="dialog"
+                            class="primary-button icon-button"
+                            type="button"
+                            @click="$dispatch('open-modal', 'approval-modal')"
+                        >
+                            <x-icon name="ClipboardCheck" :size="16" />
+                            Approval
+                        </button>
+                    </div>
+                @endif
             </div>
         </div>
 
@@ -127,11 +141,20 @@
                 @include('services.partials._diagnosis-panel')
             @endif
 
-            {{-- Slot panel estimasi & biaya (T09), pembayaran (T10) disisipkan di sini. --}}
             @if ($isTechnician || $isClaimTicket)
                 @include('services.partials._activity-panel')
             @endif
+
+            @if ($isOffice)
+                @include('services.partials._estimate-panel')
+            @endif
+
+            {{-- Slot panel pembayaran (T10) disisipkan di sini. --}}
         </div>
+
+        @if ($canShowApprovalButton)
+            @include('services.partials._approval-modal')
+        @endif
 
         <dialog
             class="modal-layer"

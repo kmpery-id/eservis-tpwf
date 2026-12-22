@@ -7017,3 +7017,15 @@ select[aria-invalid="true"] {
   html .service-filter-bar { grid-template-columns: minmax(150px, 1.2fr) minmax(240px, 1fr) minmax(110px, 135px) minmax(110px, 135px) minmax(120px, 145px); }
   html .service-filter-bar > .filter-actions { grid-column: 1 / -1; justify-self: end; }
 }
+
+/* === T09 tambahan === */
+.intake-modal-body:has(> .approval-modal-content) {
+  padding: 0;
+}
+
+@media (max-width: 768px) {
+  .approval-proposal-summary,
+  .approval-proposal-detail {
+    grid-template-columns: 1fr;
+  }
+}

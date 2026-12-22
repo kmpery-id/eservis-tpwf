@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ActivityType;
+use App\Enums\ApprovalStatus;
 use App\Enums\DiagnosisSubmission;
+use App\Enums\ItemType;
 use App\Enums\Role;
 use App\Enums\ServiceStatus;
 use App\Http\Requests\Services\AssignTechnicianRequest;
@@ -11,8 +13,10 @@ use App\Http\Requests\Services\StoreServiceIntakeRequest;
 use App\Models\Diagnosis;
 use App\Models\Service;
 use App\Models\ServiceActivity;
+use App\Models\ServiceItem;
 use App\Models\User;
 use App\Services\FinancialSummary;
+use App\Services\ServiceFeeGuard;
 use App\Services\ServiceIntakeService;
 use App\Services\ServiceListQuery;
 use App\Services\ServiceStatusService;
@@ -93,18 +97,23 @@ class ServiceController extends Controller
             ->with('status', 'Tiket servis berhasil dibuat.');
     }
 
-    public function show(Request $request, Service $service): View
+    public function show(Request $request, Service $service, ServiceFeeGuard $feeGuard): View
     {
         /** @var User $actor */
         $actor = $request->user();
         Gate::authorize('view', $service);
 
-        $service->load([
+        $isOffice = $actor->isOffice();
+
+        $relations = [
             'customer',
             'device',
             'technician',
             'creator',
-            'items',
+            'items' => fn ($query) => $query
+                ->withExists('approvalItems as has_approval_history')
+                ->orderBy('created_at')
+                ->orderBy('id'),
             'payments',
             'diagnoses' => fn ($query) => $query
                 ->orderBy('created_at')
@@ -120,12 +129,23 @@ class ServiceController extends Controller
                 ])
                 ->orderBy('created_at')
                 ->orderBy('id'),
-        ]);
+        ];
+
+        if ($isOffice) {
+            $relations['approvals'] = fn ($query) => $query
+                ->with([
+                    'confirmer',
+                    'items' => fn ($itemQuery) => $itemQuery->orderBy('id'),
+                ])
+                ->orderByDesc('confirmed_at')
+                ->orderByDesc('id');
+        }
+
+        $service->load($relations);
 
         $financialSummary = FinancialSummary::forService($service);
         $backUrl = BackUrl::sanitize(is_scalar($request->query('back')) ? (string) $request->query('back') : null);
 
-        $isOffice = $actor->isOffice();
         $isTechnician = $actor->isTechnician();
         $isAssignedTechnician = $isTechnician && $service->technician_id === $actor->id;
         $isTerminalService = ServiceStatusService::isTerminal($service->status);
@@ -181,6 +201,75 @@ class ServiceController extends Controller
             && $service->creator?->role === Role::ADMIN_SERVICE;
         $isClaimTicket = $service->service_type === Service::TYPE_WARRANTY_CLAIM;
 
+        $components = $service->items
+            ->filter(static fn (ServiceItem $item): bool => $item->item_type === ItemType::COMPONENT)
+            ->values();
+        $serviceFees = $service->items
+            ->filter(static fn (ServiceItem $item): bool => $item->item_type === ItemType::SERVICE)
+            ->values();
+        $pendingItems = $service->items
+            ->filter(static fn (ServiceItem $item): bool => $item->approval_status === ApprovalStatus::PENDING)
+            ->values();
+        $pendingComponents = $pendingItems
+            ->filter(static fn (ServiceItem $item): bool => $item->item_type === ItemType::COMPONENT)
+            ->values();
+        $pendingServiceFees = $pendingItems
+            ->filter(static fn (ServiceItem $item): bool => $item->item_type === ItemType::SERVICE)
+            ->values();
+
+        $hasPendingServiceFee = $pendingServiceFees->isNotEmpty();
+        $totalEstimateServiceFees = (int) $serviceFees->sum(static fn (ServiceItem $item): int => (int) ($item->subtotal ?? 0));
+        $pendingServiceFeeTotal = (int) $pendingServiceFees->sum(static fn (ServiceItem $item): int => (int) ($item->subtotal ?? 0));
+        $serviceFeeMutable = $feeGuard->isMutable($service, $financialSummary);
+        $canAdminAddComponent = $canOperate
+            && $latestDiagnosis !== null
+            && in_array($latestDiagnosis->submission_status, [DiagnosisSubmission::SUBMITTED, DiagnosisSubmission::REVIEWED], true)
+            && ! $isTerminalService;
+
+        $approvals = $isOffice ? $service->approvals : collect();
+        $latestApproval = $approvals->first();
+        $estimateApprovalStatus = $service->status === ServiceStatus::MENUNGGU_PERSETUJUAN && $pendingItems->isNotEmpty()
+            ? ServiceStatus::MENUNGGU_PERSETUJUAN
+            : $latestApproval?->status;
+
+        $editingServiceFee = null;
+        if ($canOperate && $serviceFeeMutable && $latestDiagnosis !== null) {
+            $requestedEditItemId = $request->query('edit_item');
+            if (is_scalar($requestedEditItemId) && ctype_digit((string) $requestedEditItemId)) {
+                $candidate = $serviceFees->firstWhere('id', (int) $requestedEditItemId);
+                if (
+                    $candidate instanceof ServiceItem
+                    && in_array($candidate->approval_status, [ApprovalStatus::PENDING, ApprovalStatus::REVISION_REQUESTED], true)
+                ) {
+                    $editingServiceFee = $candidate;
+                }
+            }
+
+            if ($editingServiceFee === null && $request->old('_estimate_form') === 'service_fee_edit') {
+                $oldEditItemId = $request->old('_edit_item_id');
+                if (is_scalar($oldEditItemId) && ctype_digit((string) $oldEditItemId)) {
+                    $candidate = $serviceFees->firstWhere('id', (int) $oldEditItemId);
+                    if (
+                        $candidate instanceof ServiceItem
+                        && in_array($candidate->approval_status, [ApprovalStatus::PENDING, ApprovalStatus::REVISION_REQUESTED], true)
+                    ) {
+                        $editingServiceFee = $candidate;
+                    }
+                }
+            }
+        }
+
+        $openComponentForm = $canAdminAddComponent && (
+            $request->boolean('add_component')
+            || $request->old('_estimate_form') === 'component'
+        );
+
+        $canShowApprovalButton = $isOffice && $canOperate && ! $isClaimTicket;
+        $openApprovalModal = $canShowApprovalButton && (
+            $request->boolean('approval')
+            || ($request->session()->get('errors')?->hasBag('approval') ?? false)
+        );
+
         $workActivities = $service->activities
             ->filter(static fn (ServiceActivity $activity): bool => $activity->activity_type === ActivityType::WORK_PROGRESS)
             ->values();
@@ -226,6 +315,22 @@ class ServiceController extends Controller
             'canTransfer' => $canTransfer,
             'isReadOnlyAdmin' => $isReadOnlyAdmin,
             'isContinuingForOwner' => $isContinuingForOwner,
+            'components' => $components,
+            'serviceFees' => $serviceFees,
+            'pendingItems' => $pendingItems,
+            'pendingComponents' => $pendingComponents,
+            'pendingServiceFees' => $pendingServiceFees,
+            'hasPendingServiceFee' => $hasPendingServiceFee,
+            'totalEstimateServiceFees' => $totalEstimateServiceFees,
+            'pendingServiceFeeTotal' => $pendingServiceFeeTotal,
+            'serviceFeeMutable' => $serviceFeeMutable,
+            'canAdminAddComponent' => $canAdminAddComponent,
+            'approvals' => $approvals,
+            'estimateApprovalStatus' => $estimateApprovalStatus,
+            'editingServiceFee' => $editingServiceFee,
+            'openComponentForm' => $openComponentForm,
+            'canShowApprovalButton' => $canShowApprovalButton,
+            'openApprovalModal' => $openApprovalModal,
         ]);
     }
 

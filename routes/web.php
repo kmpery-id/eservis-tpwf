@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\Role;
+use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\SessionStatusController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DiagnosisController;
+use App\Http\Controllers\EstimateController;
 use App\Http\Controllers\PhotoController;
 use App\Http\Controllers\PlaceholderController;
 use App\Http\Controllers\ProfileController;
@@ -57,6 +59,21 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
         Route::post('/services/{service}/assign-technician', [ServiceController::class, 'assignTechnician'])
             ->whereNumber('service')
             ->name('services.assign-technician');
+        Route::post('/services/{service}/items', [EstimateController::class, 'storeItem'])
+            ->whereNumber('service')
+            ->name('services.items.store');
+        Route::put('/service-items/{item}', [EstimateController::class, 'updateItem'])
+            ->whereNumber('item')
+            ->name('service-items.update');
+        Route::delete('/service-items/{item}', [EstimateController::class, 'destroyItem'])
+            ->whereNumber('item')
+            ->name('service-items.destroy');
+        Route::post('/diagnoses/{diagnosis}/review', [EstimateController::class, 'reviewDiagnosis'])
+            ->whereNumber('diagnosis')
+            ->name('diagnoses.review');
+        Route::post('/services/{service}/approvals', [ApprovalController::class, 'store'])
+            ->whereNumber('service')
+            ->name('services.approvals.store');
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
         Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');

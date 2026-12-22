@@ -10,7 +10,9 @@
 | T05 | Pelanggan + Perangkat (+ Phone, Format) | selesai (lulus review Claude) | 85eef47 |
 | T06 | Intake servis + foto kondisi awal | selesai (lulus review Claude) | d42d7a6 |
 | T07 | Daftar tiket + detail (kerangka) + Alihkan Tiket + FinancialSummary | selesai (lulus review Claude) | 2c8e669 |
-| T08 | Pemeriksaan & diagnosis oleh Teknisi | selesai (lulus review Claude) | lihat `git log` (feat(T08)) |
+| T08 | Pemeriksaan & diagnosis oleh Teknisi | selesai (lulus review Claude) | 34f3113 |
+| T09 | Estimasi & Biaya Servis + Approval (Admin) | selesai (lulus review Claude, +2 koreksi orkestrator) | lihat `git log` (feat(T09)) |
+| T09 | Estimasi & Biaya Servis + Approval (dicatat Admin) | menunggu review | — |
 | T08 | Pemeriksaan & Diagnosis oleh Teknisi | menunggu review | — |
 | T02 | Shell UI, komponen dasar, tema coral | menunggu review | — |
 | T03 | Autentikasi, sesi tunggal, peran, profil | menunggu review | — |
@@ -25,6 +27,15 @@
 - Skema dicek langsung di MariaDB: semua CHECK aktif (harga komponen NULL, subtotal=qty*harga, enum status/peran/pembayaran/approval).
 - Audit jejak Gemini: 8 perintah (baca/grep, migrate:fresh, db:show); tidak menyentuh `.env`, tidak ada git/composer/npm, tidak keluar folder project.
 - Deviasi diterima: `session_*` pakai dateTime; `public_token` diberi indeks unik; tabel append-only hanya `created_at`.
+
+## Review T09 (orkestrator)
+- Dijalankan ulang: `php artisan test` hijau (**184 test**, 1.9k+ assertion), `pint --test` bersih, `npm run build` sukses.
+- Tinjauan kode langsung (`ApprovalService`, `ServiceFeeGuard`, `EstimateService`) terhadap SPEC 04. Ditemukan 2 hal yang **dikoreksi orkestrator**:
+  1. **Celah konkurensi**: validasi status/pengambilan item approval dan validasi `prepare()` dilakukan *sebelum* transaksi dibuka → dua keputusan bersamaan (Admin + tracking publik di T12, klik ganda) bisa sama-sama lolos. Diperbaiki: seluruh validasi + penulisan di dalam `DB::transaction` dengan `lockForUpdate` pada baris tiket, item, dan diagnosis. Tes regresi ditambah (instance tiket basi). Dibuktikan di browser: **3 POST approval paralel → status `200,422,422`, tepat 1 approval**.
+  2. **Perilaku asli yang melompati langkah** (lihat D-12): mengedit biaya jasa PENDING saat diagnosis masih `SUBMITTED` memindahkan tiket ke `MENUNGGU_PERSETUJUAN` tanpa "Siapkan Approval". Diperbaiki + tes.
+- E2E browser (Chrome, DB test terpisah) **39/39** (satu "gagal" semu: POST Teknisi dialihkan gerbang `office` ke dashboard, 0 item tercipta): panel estimasi, komponen **tanpa harga**, input harga memformat ribuan (`150.000` → 150000), subtotal=qty×harga, edit, hapus komponen (+riwayat status sama), dialog konfirmasi "Siapkan approval pelanggan?", Siapkan Approval → diagnosis REVIEWED + `MENUNGGU_PERSETUJUAN`, modal Approval, **siklus revisi** (REVISION_REQUESTED → APP-1, item tidak terkunci → edit → kembali `MENUNGGU_PERSETUJUAN` → APPROVED → `PROSES`, APP-2, item APPROVED+terkunci, **APP-1 utuh**), snapshot JSON 7 kunci + total benar, "Dicatat Oleh" benar, Total Jasa dari biaya disetujui, **kunci saat LUNAS** (hint + form hilang + server menolak 422 pesan persis), **DP sebagian tidak mengunci**, pesan galat persis, REJECTED → DITOLAK_PELANGGAN, otorisasi (admin lain 403, Teknisi ditolak, Kepala melanjutkan). 0 error konsol.
+- `web-check` terautentikasi (admin1, teknisi1, kepala × 4 halaman desktop+mobile): `HASIL: LULUS (0 peringatan)` ×3.
+- Audit Gemini: 13 perintah shell, tanpa pelanggaran, 21 file, `denied_actions` kosong, handoff langkah terakhir.
 
 ## Review T08 (orkestrator)
 - Dijalankan ulang: `php artisan test` hijau (159 test, 1578 assertion), `pint --test` bersih, `npm run build` sukses.
@@ -197,6 +208,40 @@
   - Di `_ref/frontend/src/features/services/ServiceDetailPage.tsx` baris 1410 kondisi tombol Edit/Ajukan memakai `!isDoneForTechnician` (`status !== SELESAI`); di sini diselaraskan dengan guard backend `DiagnosisService::update` & brief T08 (`$canTechnicianAddDiagnosis && $row->technician_id === $currentUser->id && $row->submission_status === DRAFT`) sehingga juga menyembunyikan tombol pada seluruh status terminal maupun draft milik teknisi sebelumnya setelah pengalihan tiket.
   - `npm run build` dan uji interaksi browser diserahkan ke orkestrator sesuai batasan task.
 
+## Laporan T09 (pelaksana)
+- **Yang dibuat:**
+  - **Domain Services (`app/Services/`):**
+    - `ServiceFeeGuard.php` — satu pintu guard kunci biaya jasa sesuai SPEC 04 (`assertMutable` & `isMutable`): menolak 6 status terminal (`SELESAI`, `MENUNGGU_DIAMBIL`, `DIAMBIL`, `DITOLAK_PELANGGAN`, `DIBATALKAN`, `CLAIM_GARANSI`) serta transaksi dengan `costSource === APPROVED` dan `paymentStatus === LUNAS`; DP/bayar sebagian, biaya 0, maupun estimasi awal (`ESTIMATE`) tidak mengunci.
+    - `EstimateService.php` — transaksi DB + `ServicePolicy::operate` + `ServiceStatusService`:
+      - `addItem`: blokir Teknisi (403 `Teknisi hanya menangani diagnosis dan progress pengerjaan.`), komponen wajib dikaitkan diagnosis `SUBMITTED`/`REVIEWED` pada tiket non-terminal dengan `unit_price`/`subtotal` selalu `NULL`, biaya jasa wajib `unit_price` + lolos `ServiceFeeGuard` + `subtotal = qty * unit_price`, `created_by_role = ADMIN_SERVICE` untuk seluruh peran kantor (termasuk Kepala Toko).
+      - `updateServiceFee`: khusus item `SERVICE`, lolos `ServiceFeeGuard`, tolak item terkunci non-`REVISION_REQUESTED`, reset ke `PENDING` + `is_locked = false`, pindahkan tiket ke `MENUNGGU_PERSETUJUAN` + riwayat `Admin Service merevisi estimasi biaya jasa.`.
+      - `deleteItem`: tolak item terkunci / bukan `PENDING` / pernah masuk `customer_approval_items` (`Item yang sudah masuk histori approval tidak dapat dihapus.`), biaya jasa lewat `ServiceFeeGuard`, komponen ditolak pada tiket terminal, perbarui `services.updated_at` + riwayat status sama `Kebutuhan komponen|Biaya jasa dihapus: <nama>.`.
+      - `prepare`: diagnosis wajib `SUBMITTED` + minimal 1 item `SERVICE` berstatus `PENDING` → `REVIEWED` + `reviewed_at`, tiket `MENUNGGU_PERSETUJUAN`, riwayat `Admin Service menyiapkan estimasi biaya jasa.`.
+    - `ApprovalService.php` — transaksi atomik append-only (`record` + `recordWithSource` siap dipakai ulang T12 untuk sumber `ADMIN|CUSTOMER_TRACKING`): guard status `MENUNGGU_PERSETUJUAN`, target item `PENDING` (semua atau subset `item_ids`), `approval_code = APP-<n+1>`, `proposal_snapshot_json` 7 kunci persis `buildApprovalSnapshot` (komponen tanpa harga), `customer_approval_items` per item, update status & lock item (`is_locked = false` khusus `REVISION_REQUESTED`), transisi tiket (`APPROVED→PROSES`, `REJECTED→DITOLAK_PELANGGAN`, `REVISION_REQUESTED→MENUNGGU_REVIEW_ADMIN`) + riwayat `Approval pelanggan dicatat: <STATUS>.`.
+  - **FormRequest, Controller, & Rute:**
+    - `StoreServiceItemRequest.php`, `UpdateServiceItemRequest.php` (termasuk normalisasi angka berpemisah ribuan), `RecordApprovalRequest.php`.
+    - `EstimateController.php`, `ApprovalController.php` (tipis, menjaga `?back=` tersanitasi), pembaruan `ServiceController::show` (eager load `items` + `withExists('approvalItems as has_approval_history')` dan `approvals` beserta `confirmer` & `items` untuk peran kantor tanpa N+1).
+    - `routes/web.php`: menambahkan `POST /services/{service}/items`, `PUT /service-items/{item}`, `DELETE /service-items/{item}`, `POST /diagnoses/{diagnosis}/review`, `POST /services/{service}/approvals` pada grup `auth` + `valid.session` + `office`.
+  - **Views, Komponen, Alpine JS, & CSS:**
+    - `resources/views/services/partials/_estimate-panel.blade.php` — panel `Estimasi & Biaya Servis` khusus peran kantor (read-only bagi admin lain), diagnosis strip, seksi `1. Kebutuhan Komponen` (form `?add_component=1` + tabel + konfirmasi hapus), seksi `2. Biaya Jasa` (form dengan prefiks `Rp`, helper Alpine `nominal` kirim integer, fallback tanpa JS via `?edit_item={id}`, tabel + Edit/Hapus, hint kunci biaya), dan `.estimate-submit-bar` (`Simpan & Siapkan Approval` dengan dialog konfirmasi / badge status approval).
+    - `resources/views/services/partials/_approval-modal.blade.php` + tombol `Approval` di hero `resources/views/services/show.blade.php` (ikon `ClipboardCheck`, khusus operator non-garansi), prop `:open` di `resources/views/components/modal.blade.php`, ringkasan pengajuan + 3 kolom detail + form keputusan dengan konfirmasi berisi keputusan & total + tabel `Riwayat Approval` (label `Dicatat Oleh` menampilkan `Pelanggan (Tracking)` untuk `CUSTOMER_TRACKING` atau `ActorLabel`).
+    - `resources/js/app.js` — helper `nominal`, `estimatePanel`, `approvalForm`, dan dukungan `initialOpen` di `modalLayer`.
+    - `resources/css/app.css` — append-only `/* === T09 tambahan === */` (+12 baris, 0 hapus, tanpa warna hex).
+  - **Test:**
+    - `tests/Unit/ServiceFeeGuardTest.php` (6 test — seluruh aturan kunci SPEC 04 termasuk terminal, APPROVED+LUNAS, DP/sebagian, biaya 0, ESTIMATE lunas, dan refund membuka kunci).
+    - `tests/Unit/EstimateServiceTest.php` (6 test — seluruh pesan galat SPEC 04, DB CHECK constraint komponen tanpa harga, subtotal, `created_by_role`, otorisasi Teknisi/Admin lain/Kepala Toko, revisi, hapus + histori approval, dan `prepare`).
+    - `tests/Unit/ApprovalServiceTest.php` (6 test — APPROVED/REJECTED/REVISION_REQUESTED, snapshot 7 kunci + komponen tanpa harga, siklus revisi append-only `APP-1`/`APP-2`, subset `item_ids`, pesan galat, rollback transaksi atomik saat gagal di tengah, dan `recordWithSource` untuk `CUSTOMER_TRACKING`).
+    - `tests/Feature/EstimateAndApprovalTest.php` (3 test — otorisasi 5 rute & 404 pesan persis, alur HTTP lengkap + update panel Detail `FinancialSummary`, dan visibilitas Blade per peran, mode tanpa JS `?add_component=1`/`?edit_item=`, label `Dicatat Oleh`, dan hint kunci).
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (182 tests, 182 passed, 1851 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list --path=service` & `--path=diagnoses` → seluruh 5 rute T09 terdaftar di grup `office`.
+  - `git diff --stat resources/css/app.css` → **LULUS** (+12 insertions, 0 deletions, append-only).
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/services resources/views/components/modal.blade.php` → **0 temuan**.
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - Kondisi tombol Tambah/Hapus komponen di tampilan (`$canAdminAddComponent`) menyelaraskan dengan guard backend SPEC 04 (`! ServiceStatusService::isTerminal($service->status)`, mencakup `SELESAI` & `MENUNGGU_DIAMBIL`) agar tombol tidak muncul pada tiket selesai yang pasti ditolak backend.
+  - `npm run build` dan uji interaksi browser diserahkan ke orkestrator sesuai batasan task.
+
 ## Laporan T06 (pelaksana)
 - **Yang dibuat:**
   - **Support & Domain Services:** `app/Support/PublicToken.php` (`generate(18)` alfanumerik aman via `random_int` + `generatePhotoToken()` 48 hex), `app/Services/ServiceCodeGenerator.php` (`service_counters` + `lockForUpdate`, format `SRV-<tahun>-<0001>`, reset per tahun), `app/Services/PhotoStorage.php` (simpan di disk privat `local` direktori `service-photos` dengan nama `uuid.ext`, validasi mime JPG/PNG/WebP, ukuran >0 s/d 5 MB, cleanup otomatis bila gagal, streaming respons dengan `Cache-Control: private, max-age=3600`), `app/Services/ServiceIntakeService.php` (satu transaksi DB + cleanup file bila rollback: cari/pakai ulang pelanggan berdasarkan `normalized_phone` + update alamat bila diisi, selalu buat perangkat baru, `estimated_cost = 0`, `wa_notify = true`, validasi teknisi aktif, aturan Claim Garansi termasuk status `CLAIM_GARANSI` + teknisi null + tolak DP + 2 riwayat status, dukungan DP backend -> `payments` tipe `DP`, riwayat `MASUK`, aktivitas `INTAKE` + foto).
@@ -212,6 +257,40 @@
 - **Catatan / hal yang perlu dicermati reviewer:**
   - `resources/css/app.css` memakai `#d45a5a` dan `rgba(180, 35, 24, 0.08)` pada blok append-only `select[aria-invalid="true"]` agar seragam dengan `input[aria-invalid="true"]` di baris 2828 tema asli.
   - Pada validasi foto kosong: validasi sisi klien (Alpine) menampilkan pesan TSX `Minimal satu foto kondisi awal wajib diunggah.`, sedangkan validasi server (`StoreServiceIntakeRequest` & `ServiceIntakeService`) memakai pesan backend `Minimal satu foto wajib diunggah.` sesuai kedua butir di brief T06.
+  - `npm run build` dan uji interaksi browser diserahkan ke orkestrator sesuai batasan task.
+
+## Laporan T09 (pelaksana)
+- **Yang dibuat:**
+  - **Domain Services (`app/Services/`):**
+    - `ServiceFeeGuard.php` — satu pintu guard kunci biaya jasa sesuai SPEC 04 (`assertMutable` & `isMutable`): menolak 6 status terminal (`SELESAI`, `MENUNGGU_DIAMBIL`, `DIAMBIL`, `DITOLAK_PELANGGAN`, `DIBATALKAN`, `CLAIM_GARANSI`) serta transaksi dengan `costSource === APPROVED` dan `paymentStatus === LUNAS`; DP/bayar sebagian, biaya 0, maupun estimasi awal (`ESTIMATE`) tidak mengunci.
+    - `EstimateService.php` — transaksi DB + `ServicePolicy::operate` + `ServiceStatusService`:
+      - `addItem`: blokir Teknisi (403 `Teknisi hanya menangani diagnosis dan progress pengerjaan.`), komponen wajib dikaitkan diagnosis `SUBMITTED`/`REVIEWED` pada tiket non-terminal dengan `unit_price`/`subtotal` selalu `NULL`, biaya jasa wajib `unit_price` + lolos `ServiceFeeGuard` + `subtotal = qty * unit_price`, `created_by_role = ADMIN_SERVICE` untuk seluruh peran kantor (termasuk Kepala Toko).
+      - `updateServiceFee`: khusus item `SERVICE`, lolos `ServiceFeeGuard`, tolak item terkunci non-`REVISION_REQUESTED`, reset ke `PENDING` + `is_locked = false`, pindahkan tiket ke `MENUNGGU_PERSETUJUAN` + riwayat `Admin Service merevisi estimasi biaya jasa.`.
+      - `deleteItem`: tolak item terkunci / bukan `PENDING` / pernah masuk `customer_approval_items` (`Item yang sudah masuk histori approval tidak dapat dihapus.`), biaya jasa lewat `ServiceFeeGuard`, komponen ditolak pada tiket terminal, perbarui `services.updated_at` + riwayat status sama `Kebutuhan komponen|Biaya jasa dihapus: <nama>.`.
+      - `prepare`: diagnosis wajib `SUBMITTED` + minimal 1 item `SERVICE` berstatus `PENDING` → `REVIEWED` + `reviewed_at`, tiket `MENUNGGU_PERSETUJUAN`, riwayat `Admin Service menyiapkan estimasi biaya jasa.`.
+    - `ApprovalService.php` — transaksi atomik append-only (`record` + `recordWithSource` siap dipakai ulang T12 untuk sumber `ADMIN|CUSTOMER_TRACKING`): guard status `MENUNGGU_PERSETUJUAN`, target item `PENDING` (semua atau subset `item_ids`), `approval_code = APP-<n+1>`, `proposal_snapshot_json` 7 kunci persis `buildApprovalSnapshot` (komponen tanpa harga), `customer_approval_items` per item, update status & lock item (`is_locked = false` khusus `REVISION_REQUESTED`), transisi tiket (`APPROVED→PROSES`, `REJECTED→DITOLAK_PELANGGAN`, `REVISION_REQUESTED→MENUNGGU_REVIEW_ADMIN`) + riwayat `Approval pelanggan dicatat: <STATUS>.`.
+  - **FormRequest, Controller, & Rute:**
+    - `StoreServiceItemRequest.php`, `UpdateServiceItemRequest.php` (termasuk normalisasi angka berpemisah ribuan), `RecordApprovalRequest.php`.
+    - `EstimateController.php`, `ApprovalController.php` (tipis, menjaga `?back=` tersanitasi), pembaruan `ServiceController::show` (eager load `items` + `withExists('approvalItems as has_approval_history')` dan `approvals` beserta `confirmer` & `items` untuk peran kantor tanpa N+1).
+    - `routes/web.php`: menambahkan `POST /services/{service}/items`, `PUT /service-items/{item}`, `DELETE /service-items/{item}`, `POST /diagnoses/{diagnosis}/review`, `POST /services/{service}/approvals` pada grup `auth` + `valid.session` + `office`.
+  - **Views, Komponen, Alpine JS, & CSS:**
+    - `resources/views/services/partials/_estimate-panel.blade.php` — panel `Estimasi & Biaya Servis` khusus peran kantor (read-only bagi admin lain), diagnosis strip, seksi `1. Kebutuhan Komponen` (form `?add_component=1` + tabel + konfirmasi hapus), seksi `2. Biaya Jasa` (form dengan prefiks `Rp`, helper Alpine `nominal` kirim integer, fallback tanpa JS via `?edit_item={id}`, tabel + Edit/Hapus, hint kunci biaya), dan `.estimate-submit-bar` (`Simpan & Siapkan Approval` dengan dialog konfirmasi / badge status approval).
+    - `resources/views/services/partials/_approval-modal.blade.php` + tombol `Approval` di hero `resources/views/services/show.blade.php` (ikon `ClipboardCheck`, khusus operator non-garansi), prop `:open` di `resources/views/components/modal.blade.php`, ringkasan pengajuan + 3 kolom detail + form keputusan dengan konfirmasi berisi keputusan & total + tabel `Riwayat Approval` (label `Dicatat Oleh` menampilkan `Pelanggan (Tracking)` untuk `CUSTOMER_TRACKING` atau `ActorLabel`).
+    - `resources/js/app.js` — helper `nominal`, `estimatePanel`, `approvalForm`, dan dukungan `initialOpen` di `modalLayer`.
+    - `resources/css/app.css` — append-only `/* === T09 tambahan === */` (+12 baris, 0 hapus, tanpa warna hex).
+  - **Test:**
+    - `tests/Unit/ServiceFeeGuardTest.php` (6 test — seluruh aturan kunci SPEC 04 termasuk terminal, APPROVED+LUNAS, DP/sebagian, biaya 0, ESTIMATE lunas, dan refund membuka kunci).
+    - `tests/Unit/EstimateServiceTest.php` (6 test — seluruh pesan galat SPEC 04, DB CHECK constraint komponen tanpa harga, subtotal, `created_by_role`, otorisasi Teknisi/Admin lain/Kepala Toko, revisi, hapus + histori approval, dan `prepare`).
+    - `tests/Unit/ApprovalServiceTest.php` (6 test — APPROVED/REJECTED/REVISION_REQUESTED, snapshot 7 kunci + komponen tanpa harga, siklus revisi append-only `APP-1`/`APP-2`, subset `item_ids`, pesan galat, rollback transaksi atomik saat gagal di tengah, dan `recordWithSource` untuk `CUSTOMER_TRACKING`).
+    - `tests/Feature/EstimateAndApprovalTest.php` (3 test — otorisasi 5 rute & 404 pesan persis, alur HTTP lengkap + update panel Detail `FinancialSummary`, dan visibilitas Blade per peran, mode tanpa JS `?add_component=1`/`?edit_item=`, label `Dicatat Oleh`, dan hint kunci).
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (182 tests, 182 passed, 1851 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list --path=service` & `--path=diagnoses` → seluruh 5 rute T09 terdaftar di grup `office`.
+  - `git diff --stat resources/css/app.css` → **LULUS** (+12 insertions, 0 deletions, append-only).
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/services resources/views/components/modal.blade.php` → **0 temuan**.
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - Kondisi tombol Tambah/Hapus komponen di tampilan (`$canAdminAddComponent`) menyelaraskan dengan guard backend SPEC 04 (`! ServiceStatusService::isTerminal($service->status)`, mencakup `SELESAI` & `MENUNGGU_DIAMBIL`) agar tombol tidak muncul pada tiket selesai yang pasti ditolak backend.
   - `npm run build` dan uji interaksi browser diserahkan ke orkestrator sesuai batasan task.
 
 ## Laporan T07 (pelaksana)
@@ -272,4 +351,38 @@
   - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/services resources/views/components/collapsible-section.blade.php` → **0 temuan**.
 - **Catatan / hal yang perlu dicermati reviewer:**
   - Di `_ref/frontend/src/features/services/ServiceDetailPage.tsx` baris 1410 kondisi tombol Edit/Ajukan memakai `!isDoneForTechnician` (`status !== SELESAI`); di sini diselaraskan dengan guard backend `DiagnosisService::update` & brief T08 (`$canTechnicianAddDiagnosis && $row->technician_id === $currentUser->id && $row->submission_status === DRAFT`) sehingga juga menyembunyikan tombol pada seluruh status terminal maupun draft milik teknisi sebelumnya setelah pengalihan tiket.
+  - `npm run build` dan uji interaksi browser diserahkan ke orkestrator sesuai batasan task.
+
+## Laporan T09 (pelaksana)
+- **Yang dibuat:**
+  - **Domain Services (`app/Services/`):**
+    - `ServiceFeeGuard.php` — satu pintu guard kunci biaya jasa sesuai SPEC 04 (`assertMutable` & `isMutable`): menolak 6 status terminal (`SELESAI`, `MENUNGGU_DIAMBIL`, `DIAMBIL`, `DITOLAK_PELANGGAN`, `DIBATALKAN`, `CLAIM_GARANSI`) serta transaksi dengan `costSource === APPROVED` dan `paymentStatus === LUNAS`; DP/bayar sebagian, biaya 0, maupun estimasi awal (`ESTIMATE`) tidak mengunci.
+    - `EstimateService.php` — transaksi DB + `ServicePolicy::operate` + `ServiceStatusService`:
+      - `addItem`: blokir Teknisi (403 `Teknisi hanya menangani diagnosis dan progress pengerjaan.`), komponen wajib dikaitkan diagnosis `SUBMITTED`/`REVIEWED` pada tiket non-terminal dengan `unit_price`/`subtotal` selalu `NULL`, biaya jasa wajib `unit_price` + lolos `ServiceFeeGuard` + `subtotal = qty * unit_price`, `created_by_role = ADMIN_SERVICE` untuk seluruh peran kantor (termasuk Kepala Toko).
+      - `updateServiceFee`: khusus item `SERVICE`, lolos `ServiceFeeGuard`, tolak item terkunci non-`REVISION_REQUESTED`, reset ke `PENDING` + `is_locked = false`, pindahkan tiket ke `MENUNGGU_PERSETUJUAN` + riwayat `Admin Service merevisi estimasi biaya jasa.`.
+      - `deleteItem`: tolak item terkunci / bukan `PENDING` / pernah masuk `customer_approval_items` (`Item yang sudah masuk histori approval tidak dapat dihapus.`), biaya jasa lewat `ServiceFeeGuard`, komponen ditolak pada tiket terminal, perbarui `services.updated_at` + riwayat status sama `Kebutuhan komponen|Biaya jasa dihapus: <nama>.`.
+      - `prepare`: diagnosis wajib `SUBMITTED` + minimal 1 item `SERVICE` berstatus `PENDING` → `REVIEWED` + `reviewed_at`, tiket `MENUNGGU_PERSETUJUAN`, riwayat `Admin Service menyiapkan estimasi biaya jasa.`.
+    - `ApprovalService.php` — transaksi atomik append-only (`record` + `recordWithSource` siap dipakai ulang T12 untuk sumber `ADMIN|CUSTOMER_TRACKING`): guard status `MENUNGGU_PERSETUJUAN`, target item `PENDING` (semua atau subset `item_ids`), `approval_code = APP-<n+1>`, `proposal_snapshot_json` 7 kunci persis `buildApprovalSnapshot` (komponen tanpa harga), `customer_approval_items` per item, update status & lock item (`is_locked = false` khusus `REVISION_REQUESTED`), transisi tiket (`APPROVED→PROSES`, `REJECTED→DITOLAK_PELANGGAN`, `REVISION_REQUESTED→MENUNGGU_REVIEW_ADMIN`) + riwayat `Approval pelanggan dicatat: <STATUS>.`.
+  - **FormRequest, Controller, & Rute:**
+    - `StoreServiceItemRequest.php`, `UpdateServiceItemRequest.php` (termasuk normalisasi angka berpemisah ribuan), `RecordApprovalRequest.php`.
+    - `EstimateController.php`, `ApprovalController.php` (tipis, menjaga `?back=` tersanitasi), pembaruan `ServiceController::show` (eager load `items` + `withExists('approvalItems as has_approval_history')` dan `approvals` beserta `confirmer` & `items` untuk peran kantor tanpa N+1).
+    - `routes/web.php`: menambahkan `POST /services/{service}/items`, `PUT /service-items/{item}`, `DELETE /service-items/{item}`, `POST /diagnoses/{diagnosis}/review`, `POST /services/{service}/approvals` pada grup `auth` + `valid.session` + `office`.
+  - **Views, Komponen, Alpine JS, & CSS:**
+    - `resources/views/services/partials/_estimate-panel.blade.php` — panel `Estimasi & Biaya Servis` khusus peran kantor (read-only bagi admin lain), diagnosis strip, seksi `1. Kebutuhan Komponen` (form `?add_component=1` + tabel + konfirmasi hapus), seksi `2. Biaya Jasa` (form dengan prefiks `Rp`, helper Alpine `nominal` kirim integer, fallback tanpa JS via `?edit_item={id}`, tabel + Edit/Hapus, hint kunci biaya), dan `.estimate-submit-bar` (`Simpan & Siapkan Approval` dengan dialog konfirmasi / badge status approval).
+    - `resources/views/services/partials/_approval-modal.blade.php` + tombol `Approval` di hero `resources/views/services/show.blade.php` (ikon `ClipboardCheck`, khusus operator non-garansi), prop `:open` di `resources/views/components/modal.blade.php`, ringkasan pengajuan + 3 kolom detail + form keputusan dengan konfirmasi berisi keputusan & total + tabel `Riwayat Approval` (label `Dicatat Oleh` menampilkan `Pelanggan (Tracking)` untuk `CUSTOMER_TRACKING` atau `ActorLabel`).
+    - `resources/js/app.js` — helper `nominal`, `estimatePanel`, `approvalForm`, dan dukungan `initialOpen` di `modalLayer`.
+    - `resources/css/app.css` — append-only `/* === T09 tambahan === */` (+12 baris, 0 hapus, tanpa warna hex).
+  - **Test:**
+    - `tests/Unit/ServiceFeeGuardTest.php` (6 test — seluruh aturan kunci SPEC 04 termasuk terminal, APPROVED+LUNAS, DP/sebagian, biaya 0, ESTIMATE lunas, dan refund membuka kunci).
+    - `tests/Unit/EstimateServiceTest.php` (6 test — seluruh pesan galat SPEC 04, DB CHECK constraint komponen tanpa harga, subtotal, `created_by_role`, otorisasi Teknisi/Admin lain/Kepala Toko, revisi, hapus + histori approval, dan `prepare`).
+    - `tests/Unit/ApprovalServiceTest.php` (6 test — APPROVED/REJECTED/REVISION_REQUESTED, snapshot 7 kunci + komponen tanpa harga, siklus revisi append-only `APP-1`/`APP-2`, subset `item_ids`, pesan galat, rollback transaksi atomik saat gagal di tengah, dan `recordWithSource` untuk `CUSTOMER_TRACKING`).
+    - `tests/Feature/EstimateAndApprovalTest.php` (3 test — otorisasi 5 rute & 404 pesan persis, alur HTTP lengkap + update panel Detail `FinancialSummary`, dan visibilitas Blade per peran, mode tanpa JS `?add_component=1`/`?edit_item=`, label `Dicatat Oleh`, dan hint kunci).
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (182 tests, 182 passed, 1851 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list --path=service` & `--path=diagnoses` → seluruh 5 rute T09 terdaftar di grup `office`.
+  - `git diff --stat resources/css/app.css` → **LULUS** (+12 insertions, 0 deletions, append-only).
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/services resources/views/components/modal.blade.php` → **0 temuan**.
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - Kondisi tombol Tambah/Hapus komponen di tampilan (`$canAdminAddComponent`) menyelaraskan dengan guard backend SPEC 04 (`! ServiceStatusService::isTerminal($service->status)`, mencakup `SELESAI` & `MENUNGGU_DIAMBIL`) agar tombol tidak muncul pada tiket selesai yang pasti ditolak backend.
   - `npm run build` dan uji interaksi browser diserahkan ke orkestrator sesuai batasan task.
