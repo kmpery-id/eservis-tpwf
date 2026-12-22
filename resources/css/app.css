@@ -6873,3 +6873,98 @@ html .topbar { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
   72% { transform: scale(1.02, 0.99); }
   100% { transform: scale(1, 1); }
 }
+
+/* === T02 tambahan === */
+[x-cloak] {
+  display: none !important;
+}
+
+html.modal-open {
+  overflow: hidden;
+}
+
+.profile-menu-list form {
+  margin: 0;
+}
+
+.intake-modal-body {
+  padding: 14px;
+}
+
+.intake-modal-footer {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid rgb(var(--c-ink) / 0.1);
+  background: rgb(var(--c-surface));
+}
+
+html .pagination-controls a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background-color: rgb(var(--c-surface));
+  background-image: var(--lgx-sheen);
+  box-shadow: var(--lgx-rim), var(--lgx-edge), var(--lgx-btn-shadow);
+  color: rgb(var(--c-brand));
+  font-weight: 800;
+  text-decoration: none;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+html .pagination-controls a:hover:not(.active) {
+  background-color: rgb(var(--c-brand-soft));
+}
+
+html .pagination-controls a.active {
+  border-color: transparent;
+  background-color: rgb(var(--c-fill));
+  background-image: var(--lgx-gloss);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.55),
+    inset 0 -1px 1px rgb(255 255 255 / 0.25),
+    0 0 0 0.5px rgb(var(--c-brand-strong) / 0.5),
+    0 4px 12px -4px rgb(var(--c-brand) / 0.45);
+}
+
+.dev-ui-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.dev-ui-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.dev-ui-icon-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgb(var(--c-ink) / 0.1);
+  border-radius: 10px;
+  background: rgb(var(--c-surface));
+  font-size: 11px;
+  color: rgb(var(--c-ink));
+}
+
+.dev-ui-icon-card code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+}

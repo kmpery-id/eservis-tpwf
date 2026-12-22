@@ -3,7 +3,9 @@
 | Task | Judul | Status | Commit |
 |---|---|---|---|
 | T00 | Fondasi: scaffold, repo, dokumen panduan | selesai | 017c973 |
-| T01 | Migration + model + enum + factory | selesai (lulus review Claude) | lihat `git log` (feat(T01)) |
+| T01 | Migration + model + enum + factory | selesai (lulus review Claude) | 275e086 |
+| T02 | Shell UI + komponen dasar + tema coral | selesai (lulus review Claude) | lihat `git log` (feat(T02)) |
+| T02 | Shell UI, komponen dasar, tema coral | menunggu review | — |
 
 ## Log
 - 2026-12-23: scaffold Laravel 13 dibuat, dokumen panduan ditulis. Menunggu kredensial DB MariaDB untuk T01.
@@ -14,6 +16,14 @@
 - Skema dicek langsung di MariaDB: semua CHECK aktif (harga komponen NULL, subtotal=qty*harga, enum status/peran/pembayaran/approval).
 - Audit jejak Gemini: 8 perintah (baca/grep, migrate:fresh, db:show); tidak menyentuh `.env`, tidak ada git/composer/npm, tidak keluar folder project.
 - Deviasi diterima: `session_*` pakai dateTime; `public_token` diberi indeks unik; tabel append-only hanya `created_at`.
+
+## Review T02 (orkestrator)
+- Dijalankan ulang: `php artisan test` 29 test/202 assertion hijau, `pint --test` bersih, `npm run build` sukses (setelah Tailwind dikembalikan — lihat catatan).
+- `web-check` `/dev/ui` untuk 3 peran: `HASIL: LULUS (0 peringatan)` ×3, tanpa overflow desktop/mobile, tanpa error konsol.
+- Tes interaksi browser sungguhan (Chrome): modal buka/ESC, dialog konfirmasi (Nonaktifkan), menu profil, dropdown Manajemen (Pengguna+Laporan), tab segmented: semua berfungsi, 0 error konsol.
+- Audit jejak Gemini: 18 perintah shell, tidak ada `.env`/git/composer/npm, semua file ditulis dalam batas task. Handoff dipanggil sebagai langkah terakhir (0 langkah sesudahnya).
+- Catatan: run pertama T02 berhenti dini karena loop shell ditolak izin → aturan shell ditambahkan di AGENTS.md, dispatcher melaporkan `denied_actions`. Run T02r1 (resume) menyelesaikan task.
+- Koreksi orkestrator: CSS asli ternyata memuat `@import "tailwindcss"` (hanya untuk preflight, tanpa utilitas). Tailwind + @tailwindcss/vite dikembalikan; CONVENTIONS diperbarui.
 
 ## Laporan T01 (pelaksana)
 - **Yang dibuat:**
@@ -32,3 +42,22 @@
   - `users.session_expires_at` dan `users.session_last_seen_at` dibuat sebagai `dateTime` nullable (cast `datetime`) mengikuti konvensi tanggal Laravel di CONVENTIONS.md (di `_ref` SQLite memakai epoch ms integer).
   - `services.public_token` diberi indeks `unique()` (di `_ref` hanya `NOT NULL`).
   - Tabel append-only (`diagnoses`, `customer_approvals`, `payments`, `service_status_history`, `service_activities`, `service_activity_photos`, `service_reviews`) hanya memiliki `created_at` (`UPDATED_AT = null`), `service_counters` hanya `updated_at` (`CREATED_AT = null`), dan `customer_approval_items` tanpa timestamps (`$timestamps = false`) agar persis mengikuti `database.ts`.
+
+
+## Laporan T02 (pelaksana)
+- **Yang dibuat:**
+  - **Konfigurasi, Logo, & Support:** `config/business.php` (profil usaha dari `env('BUSINESS_*')` dengan default fiktif `E-Service TPWF`), `public/images/brand-mark.svg` (kotak membulat coral `#E5533D` dengan huruf "ES" putih), `app/Support/Icons.php` (cache statis `resources/icons.php`, slug Fluent, lempar `InvalidArgumentException` untuk nama tak dikenal), `app/Support/StatusLabel.php` (semua 23 label persis `StatusBadge.tsx`), `app/View/Composers/BusinessComposer.php`, update `app/Providers/AppServiceProvider.php` (`Paginator::defaultView('vendor.pagination.app')` + composer `$business` untuk `layouts.app` & `layouts.guest`), update `.env.example` (`APP_NAME="E-Service TPWF"`).
+  - **JS & CSS:** `resources/js/app.js` (import `@fontsource-variable/ibm-plex-sans`, `@fontsource/ibm-plex-sans-condensed/600.css`, `/700.css`, Alpine.js, store `confirm`, komponen `modalLayer`, `confirmDialogLayer`, `profileMenu` native Popover API + fallback Alpine, `sidebarBubble`, `segmentedTabs`, `starRatingInput`); append-only blok `/* === T02 tambahan === */` (+95 baris, 0 hapus) di akhir `resources/css/app.css` untuk `[x-cloak]`, `html.modal-open`, `.profile-menu-list form`, `.intake-modal-body`, `.intake-modal-footer`, `html .pagination-controls a`, dan grid utilitas netral `.dev-ui-*` tanpa warna hex baru.
+  - **Layouts:** `resources/views/layouts/app.blade.php` (struktur `.app-shell`, sidebar + `<details class="sidebar-dropdown">` Manajemen khusus `KEPALA_TOKO` tanpa tautan Pengaturan, `.topbar` + `.profile-menu` Profil Saya & Keluar POST `/logout` CSRF, footer `TPWF - Sistem Informasi E-Service`, `nav.mobile-bottom-nav`, `<x-confirm-dialog />`, `lang="id"`, tanpa PWA) dan `resources/views/layouts/guest.blade.php`.
+  - **Komponen Blade & Paginasi:** `resources/views/components/{icon,status-badge,breadcrumbs,segmented-tabs,star-rating,skeleton,modal,confirm-dialog,data-table}.blade.php` dan `resources/views/vendor/pagination/app.blade.php`.
+  - **Pratinjau Lokal & Route:** `resources/views/dev/ui.blade.php` dan `routes/web.php` (`GET /dev/ui` hanya terdaftar untuk `local`/`testing`, memakai `new User([...])` tanpa menyentuh DB, mengembalikan 404 saat `APP_ENV=production`; tanpa rute bisnis).
+  - **Test:** `tests/Feature/UiShellTest.php`, `tests/Feature/PaginationViewTest.php`, `tests/Unit/IconComponentTest.php`, `tests/Unit/StatusLabelTest.php`.
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (29 tests, 29 passed, 202 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `git diff --stat resources/css/app.css` → **LULUS** (+95 insertions, 0 deletions, murni append-only).
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/layouts resources/views/components resources/views/dev resources/views/vendor` → **0 temuan** (tidak ada warna hex hardcoded di Blade T02).
+  - Verifikasi grep kelas CSS utama di `resources/css/app.css`: 97 dari 99 kelas yang dicek ada di `app.css`; 2 kelas yang tidak memiliki rule tersendiri adalah `.sidebar-menu-item` dan `.page-view-surface` — keduanya merupakan kelas penanda struktural yang disalin persis dari `AppLayout.tsx` (styling berada pada `.nav-link` dan `.content`).
+- **Catatan / hal yang belum/perlu diverifikasi orkestrator:**
+  - Route `/dev/ui` didaftarkan dengan `app()->environment(['local', 'testing'])` (bukan hanya `isLocal()`) plus guard runtime `abort_unless(app()->environment(['local', 'testing']), 404)` agar berjalan di lingkungan lokal maupun PHPUnit (`APP_ENV=testing` di `phpunit.xml`), dan tetap 404 / tidak terdaftar saat `APP_ENV=production`.
+  - Verifikasi visual (`npm run build` + screenshot `/dev/ui` desktop/mobile + cek konsol browser) belum dijalankan sesuai batasan task (diserahkan ke orkestrator).

@@ -1,1 +1,475 @@
-//
+import '@fontsource-variable/ibm-plex-sans';
+import '@fontsource/ibm-plex-sans-condensed/600.css';
+import '@fontsource/ibm-plex-sans-condensed/700.css';
+import Alpine from 'alpinejs';
+
+const supportsPopover =
+    typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype;
+
+const RATING_LABELS = {
+    1: 'Sangat kurang',
+    2: 'Kurang',
+    3: 'Cukup',
+    4: 'Baik',
+    5: 'Sangat baik',
+};
+
+function syncModalScrollLock() {
+    const hasOpenModal = document.querySelector('dialog.modal-layer[open]') !== null;
+    document.documentElement.classList.toggle('modal-open', hasOpenModal);
+}
+
+Alpine.store('confirm', {
+    open: false,
+    title: '',
+    message: '',
+    confirmLabel: 'Ya, lanjutkan',
+    cancelLabel: 'Batal',
+    tone: 'primary',
+    eyebrow: '',
+    _resolver: null,
+
+    ask(options = {}) {
+        if (this._resolver) {
+            this._resolver(false);
+            this._resolver = null;
+        }
+
+        this.title = options.title || 'Konfirmasi';
+        this.message = options.message || '';
+        this.confirmLabel = options.confirmLabel || 'Ya, lanjutkan';
+        this.cancelLabel = options.cancelLabel || 'Batal';
+        this.tone = options.tone === 'danger' ? 'danger' : 'primary';
+        this.eyebrow = options.eyebrow || '';
+        this.open = true;
+
+        return new Promise((resolve) => {
+            this._resolver = resolve;
+        });
+    },
+
+    settle(value) {
+        const resolve = this._resolver;
+        this._resolver = null;
+        this.open = false;
+
+        if (resolve) {
+            resolve(Boolean(value));
+        }
+    },
+});
+
+Alpine.data('modalLayer', ({ name = null, closeable = true } = {}) => ({
+    name,
+    closeable,
+    open: false,
+    _previouslyFocused: null,
+
+    init() {
+        const dialog = this.$refs.dialog;
+        if (!dialog) {
+            return;
+        }
+
+        dialog.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            if (this.closeable) {
+                this.hide();
+            }
+        });
+
+        this.$watch('open', (isOpen) => {
+            if (isOpen) {
+                this._openDialog();
+            } else {
+                this._closeDialog();
+            }
+        });
+    },
+
+    show() {
+        this.open = true;
+    },
+
+    hide() {
+        this.open = false;
+    },
+
+    _openDialog() {
+        const dialog = this.$refs.dialog;
+        if (!dialog) {
+            return;
+        }
+
+        this._previouslyFocused =
+            document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : null;
+
+        if (!dialog.open) {
+            try {
+                dialog.showModal();
+            } catch {
+                dialog.setAttribute('open', '');
+            }
+        }
+
+        syncModalScrollLock();
+
+        requestAnimationFrame(() => {
+            const initial = dialog.querySelector('[data-autofocus]');
+            (initial || dialog).focus({ preventScroll: true });
+        });
+    },
+
+    _closeDialog() {
+        const dialog = this.$refs.dialog;
+        if (dialog && dialog.open) {
+            dialog.close();
+        }
+
+        syncModalScrollLock();
+
+        if (this._previouslyFocused && this._previouslyFocused.isConnected) {
+            this._previouslyFocused.focus({ preventScroll: true });
+        }
+        this._previouslyFocused = null;
+    },
+}));
+
+Alpine.data('confirmDialogLayer', () => ({
+    _previouslyFocused: null,
+
+    init() {
+        const dialog = this.$refs.dialog;
+        if (!dialog) {
+            return;
+        }
+
+        dialog.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            this.$store.confirm.settle(false);
+        });
+
+        this.$watch('$store.confirm.open', (isOpen) => {
+            if (isOpen) {
+                this._openDialog();
+            } else {
+                this._closeDialog();
+            }
+        });
+    },
+
+    _openDialog() {
+        const dialog = this.$refs.dialog;
+        if (!dialog) {
+            return;
+        }
+
+        this._previouslyFocused =
+            document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : null;
+
+        if (!dialog.open) {
+            try {
+                dialog.showModal();
+            } catch {
+                dialog.setAttribute('open', '');
+            }
+        }
+
+        syncModalScrollLock();
+
+        requestAnimationFrame(() => {
+            const initial = dialog.querySelector('[data-autofocus]');
+            (initial || dialog).focus({ preventScroll: true });
+        });
+    },
+
+    _closeDialog() {
+        const dialog = this.$refs.dialog;
+        if (dialog && dialog.open) {
+            dialog.close();
+        }
+
+        syncModalScrollLock();
+
+        if (this._previouslyFocused && this._previouslyFocused.isConnected) {
+            this._previouslyFocused.focus({ preventScroll: true });
+        }
+        this._previouslyFocused = null;
+    },
+}));
+
+Alpine.data('profileMenu', () => ({
+    open: false,
+    supportsPopover,
+    _onResize: null,
+
+    init() {
+        const popover = this.$refs.popover;
+        const trigger = this.$refs.trigger;
+
+        if (!this.supportsPopover || !popover || !trigger) {
+            return;
+        }
+
+        popover.setAttribute('popover', 'auto');
+
+        popover.addEventListener('beforetoggle', (event) => {
+            if (event.newState !== 'open') {
+                delete trigger.dataset.island;
+                return;
+            }
+
+            const rect = trigger.getBoundingClientRect();
+            const height = trigger.offsetHeight || rect.height;
+            const width = trigger.offsetWidth || rect.width;
+            const top = rect.top + rect.height / 2 - height / 2;
+            const right = window.innerWidth - (rect.left + rect.width / 2 + width / 2);
+
+            popover.style.setProperty('--profile-menu-top', `${Math.round(top)}px`);
+            popover.style.setProperty(
+                '--profile-menu-right',
+                `${Math.max(8, Math.round(right))}px`,
+            );
+            popover.style.setProperty('--profile-menu-min', `${Math.round(width)}px`);
+            trigger.dataset.island = 'true';
+        });
+
+        popover.addEventListener('toggle', (event) => {
+            this.open = event.newState === 'open';
+            if (!this.open) {
+                delete trigger.dataset.island;
+            }
+        });
+
+        this._onResize = () => {
+            if (popover.matches(':popover-open')) {
+                popover.hidePopover();
+            }
+        };
+        window.addEventListener('resize', this._onResize);
+    },
+
+    destroy() {
+        if (this._onResize) {
+            window.removeEventListener('resize', this._onResize);
+        }
+    },
+
+    toggle() {
+        const popover = this.$refs.popover;
+        if (this.supportsPopover && popover) {
+            if (popover.matches(':popover-open')) {
+                popover.hidePopover();
+            } else {
+                popover.showPopover();
+            }
+            return;
+        }
+
+        this.open = !this.open;
+    },
+
+    close() {
+        const popover = this.$refs.popover;
+        if (this.supportsPopover && popover && popover.matches(':popover-open')) {
+            popover.hidePopover();
+        }
+        this.open = false;
+    },
+
+    closeFallback() {
+        if (!this.supportsPopover) {
+            this.open = false;
+        }
+    },
+}));
+
+Alpine.data('sidebarBubble', () => ({
+    visible: false,
+    top: 0,
+    left: 0,
+    width: 0,
+    height: 0,
+    _observer: null,
+    _onResize: null,
+
+    get bubbleStyle() {
+        return {
+            '--sidebar-bubble-height': `${this.height}px`,
+            '--sidebar-bubble-left': `${this.left}px`,
+            '--sidebar-bubble-top': `${this.top}px`,
+            '--sidebar-bubble-width': `${this.width}px`,
+        };
+    },
+
+    init() {
+        this._onResize = () => this.update();
+        window.addEventListener('resize', this._onResize);
+
+        this.$nextTick(() => {
+            this.update();
+            if (typeof ResizeObserver !== 'undefined' && this.$refs.nav) {
+                this._observer = new ResizeObserver(() => this.update());
+                this._observer.observe(this.$refs.nav);
+            }
+        });
+    },
+
+    destroy() {
+        if (this._observer) {
+            this._observer.disconnect();
+        }
+        if (this._onResize) {
+            window.removeEventListener('resize', this._onResize);
+        }
+    },
+
+    update() {
+        const nav = this.$refs.nav;
+        if (!nav) {
+            return;
+        }
+
+        const activeItem = nav.querySelector('[data-active-sidebar="true"]');
+        if (!activeItem) {
+            this.visible = false;
+            return;
+        }
+
+        const navRect = nav.getBoundingClientRect();
+        const itemRect = activeItem.getBoundingClientRect();
+
+        this.height = itemRect.height;
+        this.left = itemRect.left - navRect.left;
+        this.top = itemRect.top - navRect.top + nav.scrollTop;
+        this.width = itemRect.width;
+        this.visible = this.width > 0 && this.height > 0;
+    },
+}));
+
+Alpine.data('segmentedTabs', ({ active = '', ids = [] } = {}) => ({
+    active,
+    ids,
+    left: 0,
+    width: 0,
+    ready: false,
+    _observer: null,
+
+    get indicatorStyle() {
+        return {
+            width: `${this.width}px`,
+            transform: `translateX(${this.left}px)`,
+            opacity: this.width ? 1 : 0,
+        };
+    },
+
+    init() {
+        this.$nextTick(() => {
+            this.measure();
+            requestAnimationFrame(() => {
+                this.ready = true;
+            });
+
+            const list = this.$refs.list;
+            if (typeof ResizeObserver !== 'undefined' && list) {
+                this._observer = new ResizeObserver(() => this.measure());
+                this._observer.observe(list);
+                list.querySelectorAll('button').forEach((button) => {
+                    this._observer.observe(button);
+                });
+            }
+
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(() => this.measure()).catch(() => {});
+            }
+        });
+
+        this.$watch('active', () => {
+            this.$nextTick(() => this.measure(true));
+        });
+    },
+
+    destroy() {
+        if (this._observer) {
+            this._observer.disconnect();
+        }
+    },
+
+    measure(scrollActive = false) {
+        const list = this.$refs.list;
+        if (!list) {
+            return;
+        }
+
+        const button = list.querySelector(`[data-tab-id="${this.active}"]`);
+        if (!button) {
+            return;
+        }
+
+        this.left = button.offsetLeft;
+        this.width = button.offsetWidth;
+
+        if (scrollActive && list.scrollWidth > list.clientWidth) {
+            const target = button.offsetLeft - (list.clientWidth - button.offsetWidth) / 2;
+            list.scrollTo({
+                left: Math.max(0, target),
+                behavior: this.ready ? 'smooth' : 'auto',
+            });
+        }
+    },
+
+    select(id) {
+        this.active = id;
+        this.$dispatch('tab-change', { id });
+    },
+
+    onKeyDown(event) {
+        if (!this.ids.length) {
+            return;
+        }
+
+        const index = this.ids.indexOf(this.active);
+        let next = -1;
+
+        if (event.key === 'ArrowRight') next = (index + 1) % this.ids.length;
+        if (event.key === 'ArrowLeft') next = (index - 1 + this.ids.length) % this.ids.length;
+        if (event.key === 'Home') next = 0;
+        if (event.key === 'End') next = this.ids.length - 1;
+
+        if (next < 0) {
+            return;
+        }
+
+        event.preventDefault();
+        const nextId = this.ids[next];
+        this.select(nextId);
+        this.$refs.list?.querySelector(`[data-tab-id="${nextId}"]`)?.focus();
+    },
+}));
+
+Alpine.data('starRatingInput', (initial = 0) => ({
+    value: Number(initial) || 0,
+    hovered: 0,
+
+    get shown() {
+        return this.hovered || this.value;
+    },
+
+    get caption() {
+        return this.shown
+            ? RATING_LABELS[this.shown] || ''
+            : 'Ketuk bintang untuk menilai';
+    },
+
+    pick(rating) {
+        this.value = rating;
+        this.$dispatch('rating-change', { value: rating });
+    },
+}));
+
+window.Alpine = Alpine;
+Alpine.start();

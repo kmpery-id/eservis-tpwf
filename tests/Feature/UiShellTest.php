@@ -1,0 +1,86 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Support\Facades\Blade;
+use Tests\TestCase;
+
+class UiShellTest extends TestCase
+{
+    public function test_dev_ui_kepala_toko_shows_full_navigation_without_settings(): void
+    {
+        $this->withoutVite();
+
+        $response = $this->get('/dev/ui?role=KEPALA_TOKO');
+
+        $response->assertOk();
+        $response->assertSee('Dashboard');
+        $response->assertSee('Tiket Servis');
+        $response->assertSee('Manajemen');
+        $response->assertSee('Pengguna');
+        $response->assertSee('Laporan');
+        $response->assertSee('Kepala Toko');
+        $response->assertSee('TPWF - Sistem Informasi E-Service');
+        $response->assertSee('Profil Saya');
+        $response->assertSee('Keluar');
+        $response->assertDontSee('Pengaturan');
+    }
+
+    public function test_dev_ui_admin_service_hides_management_navigation(): void
+    {
+        $this->withoutVite();
+
+        $response = $this->get('/dev/ui?role=ADMIN_SERVICE');
+
+        $response->assertOk();
+        $response->assertSee('Dashboard');
+        $response->assertSee('Tiket Servis');
+        $response->assertSee('Admin Service');
+        $response->assertDontSee('Manajemen');
+        $response->assertDontSee('Pengguna');
+        $response->assertDontSee('Laporan');
+        $response->assertDontSee('Pengaturan');
+    }
+
+    public function test_dev_ui_teknisi_hides_management_navigation(): void
+    {
+        $this->withoutVite();
+
+        $response = $this->get('/dev/ui?role=TEKNISI');
+
+        $response->assertOk();
+        $response->assertSee('Dashboard');
+        $response->assertSee('Tiket Servis');
+        $response->assertSee('Teknisi');
+        $response->assertDontSee('Manajemen');
+        $response->assertDontSee('Pengguna');
+        $response->assertDontSee('Laporan');
+        $response->assertDontSee('Pengaturan');
+    }
+
+    public function test_dev_ui_returns_404_in_production_environment(): void
+    {
+        $this->withoutVite();
+        $this->app->detectEnvironment(fn () => 'production');
+
+        $this->get('/dev/ui')->assertNotFound();
+    }
+
+    public function test_guest_layout_renders_with_indonesian_locale_and_login_wrapper(): void
+    {
+        $this->withoutVite();
+
+        $html = Blade::render(<<<'BLADE'
+            @extends('layouts.guest')
+            @section('title', 'Masuk')
+            @section('content')
+                <div class="login-card">Konten tamu</div>
+            @endsection
+        BLADE);
+
+        $this->assertStringContainsString('<html lang="id">', $html);
+        $this->assertStringContainsString('class="login-page"', $html);
+        $this->assertStringContainsString('Konten tamu', $html);
+        $this->assertStringContainsString('meta name="csrf-token"', $html);
+    }
+}

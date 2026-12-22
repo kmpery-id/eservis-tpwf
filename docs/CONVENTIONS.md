@@ -2,7 +2,7 @@
 
 ## Stack
 Laravel 13, PHP 8.3+ (lokal 8.6), Blade, Alpine.js, Vite, MariaDB/MySQL (XAMPP lokal), PHPUnit 12 (bawaan scaffold).
-Tanpa Inertia/Livewire/React. Tanpa Tailwind kecuali diputuskan lain; CSS ditulis dari tema asli (variabel CSS, warna **coral**).
+Tanpa Inertia/Livewire/React. **Tailwind hanya dipakai untuk reset bawaan (preflight)** lewat `@import "tailwindcss"` di baris pertama CSS, persis aplikasi asli — **jangan pakai kelas utilitas Tailwind** di Blade. Semua styling = CSS tema asli (`resources/css/app.css`, warna **coral**, ubah lewat token `--c-brand*` di `:root`).
 
 ## Struktur
 ```
