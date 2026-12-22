@@ -186,9 +186,12 @@ class ServiceIntakeTest extends TestCase
             ->assertSee($service->service_code)
             ->assertSee('Masuk')
             ->assertSee('Andi Pratama')
-            ->assertSee('Laptop Asus ROG Strix')
+            ->assertSee('Laptop')
+            ->assertSee('Asus')
+            ->assertSee('ROG Strix')
             ->assertSee('Laptop mati total saat dinyalakan.')
-            ->assertSee('2 foto');
+            ->assertSee(route('photos.show', $photos[0]->public_token), false)
+            ->assertSee(route('photos.show', $photos[1]->public_token), false);
     }
 
     public function test_existing_customer_with_different_phone_format_is_reused_and_device_is_always_new(): void
@@ -495,13 +498,13 @@ class ServiceIntakeTest extends TestCase
         $this->post('/services', $this->validPayload())->assertRedirect('/login');
         $this->get(route('services.show', $service))->assertRedirect('/login');
 
-        // Teknisi -> /dashboard
+        // Teknisi -> /dashboard untuk rute intake, boleh lihat detail tiket (read-only)
         $teknisi = User::factory()->teknisi()->create();
         $this->actingAsActiveUser($teknisi);
 
         $this->get('/services/new')->assertRedirect('/dashboard');
         $this->post('/services', $this->validPayload())->assertRedirect('/dashboard');
-        $this->get(route('services.show', $service))->assertRedirect('/dashboard');
+        $this->get(route('services.show', $service))->assertOk();
     }
 
     public function test_public_photo_endpoint_serves_file_with_correct_headers_and_returns_404_for_invalid_token(): void

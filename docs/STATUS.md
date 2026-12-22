@@ -8,7 +8,8 @@
 | T03 | Auth, sesi tunggal, peran, profil | selesai (lulus review Claude) | a124396 |
 | T04 | Manajemen Pengguna (Kepala Toko) | selesai (lulus review Claude) | 0381d38 |
 | T05 | Pelanggan + Perangkat (+ Phone, Format) | selesai (lulus review Claude) | 85eef47 |
-| T06 | Intake servis + foto kondisi awal | selesai (lulus review Claude) | lihat `git log` (feat(T06)) |
+| T06 | Intake servis + foto kondisi awal | selesai (lulus review Claude) | d42d7a6 |
+| T07 | Daftar tiket + detail (kerangka) + Alihkan Tiket + FinancialSummary | selesai (lulus review Claude) | lihat `git log` (feat(T07)) |
 | T02 | Shell UI, komponen dasar, tema coral | menunggu review | — |
 | T03 | Autentikasi, sesi tunggal, peran, profil | menunggu review | — |
 | T04 | Manajemen Pengguna (khusus Kepala Toko) | menunggu review | — |
@@ -22,6 +23,13 @@
 - Skema dicek langsung di MariaDB: semua CHECK aktif (harga komponen NULL, subtotal=qty*harga, enum status/peran/pembayaran/approval).
 - Audit jejak Gemini: 8 perintah (baca/grep, migrate:fresh, db:show); tidak menyentuh `.env`, tidak ada git/composer/npm, tidak keluar folder project.
 - Deviasi diterima: `session_*` pakai dateTime; `public_token` diberi indeks unik; tabel append-only hanya `created_at`.
+
+## Review T07 (orkestrator)
+- Dijalankan ulang: `php artisan test` hijau (145 test, 1360 assertion), `pint --test` bersih, `npm run build` sukses.
+- E2E browser (Chrome, DB test terpisah, 29 tiket berstatus/pemilik/teknisi/pembayaran beragam), **49/49 lulus**: kolom per peran, 10/halaman + total, filter otomatis (status tunggal & preset "Perlu Tindakan Admin", pembayaran LUNAS/SEBAGIAN/TANPA_BIAYA/BELUM_BAYAR menjumlah 29, cari merk & kode persis, Tiket saya, teknisi, periode "Hari ini"), paginasi mempertahankan filter, tautan baris `?back=` dan Kembali memulihkan filter, detail (hero, info, Riwayat Status panah + "Terbaru", panel Detail, Alihkan), `back` jahat → `/services`, 404, **alih teknisi** (alasan <3 ditolak, status tak berubah, riwayat kalimat asli), **alih ke Claim Garansi**, terminal & klaim tanpa blok Alihkan, **kepemilikan** (admin lain "Hanya lihat" + POST langsung ditolak 419; Kepala "Anda melanjutkan tiket milik…"), Teknisi (kolom beda, lihat semua tiket, tanpa pembayaran/Alihkan), **modal Tiket Baru** (tautan `<a href=/services/new>` di-upgrade JS) → tiket baru dengan foto di panah "Masuk" → lightbox, mobile. 0 error konsol.
+- `web-check` terautentikasi (admin1, kepala, teknisi1; 6 halaman × desktop+mobile): `HASIL: LULUS (0 peringatan)` ×3.
+- Koreksi orkestrator: filter tiket Admin meluap 90 px di lebar 1280 px (Tiket saya/Reset terpotong) → aturan CSS responsif 1025–1399px (tombol aksi turun baris, rata kanan); diukur ulang di 7 lebar layar: tanpa meluap.
+- Audit Gemini: 20 perintah shell, tanpa pelanggaran, 29 file, `denied_actions` kosong, handoff langkah terakhir.
 
 ## Review T06 (orkestrator)
 - Dijalankan ulang: `php artisan test` hijau (108 test, 985 assertion), `pint --test` bersih, `npm run build` sukses.
@@ -167,3 +175,33 @@
   - `resources/css/app.css` memakai `#d45a5a` dan `rgba(180, 35, 24, 0.08)` pada blok append-only `select[aria-invalid="true"]` agar seragam dengan `input[aria-invalid="true"]` di baris 2828 tema asli.
   - Pada validasi foto kosong: validasi sisi klien (Alpine) menampilkan pesan TSX `Minimal satu foto kondisi awal wajib diunggah.`, sedangkan validasi server (`StoreServiceIntakeRequest` & `ServiceIntakeService`) memakai pesan backend `Minimal satu foto wajib diunggah.` sesuai kedua butir di brief T06.
   - `npm run build` dan uji interaksi browser diserahkan ke orkestrator sesuai batasan task.
+
+## Laporan T07 (pelaksana)
+- **Yang dibuat:**
+  - **Fondasi Domain, Policy, & Support:**
+    - `app/Services/FinancialSummary.php` — perhitungan keuangan satu pintu persis SPEC 04 (`estimatedCost`, `approvedServiceCost`, `costSource`, `serviceCost`, `paid` dengan `REFUND` negatif, `remaining`, `overpaid`, `noCharge`, `paymentStatus` ∈ `BELUM_BAYAR|SEBAGIAN|LUNAS|TANPA_BIAYA`), mendukung kalkulasi murni (`calculate`, `fromCollections`), satu tiket (`forService`), maupun batch bebas N+1 (`forServices`).
+    - `app/Services/ServiceStatusService.php` — satu pintu pencatatan `service_status_history` (`recordHistory`) dan transisi status (`transition`), plus helper status (`isTerminal`, `tone`, `validValues`).
+    - `app/Services/ServiceListQuery.php` — kueri daftar tiket dengan filter `q` (4 kolom: kode, pelanggan, merk, model), `status` (tunggal/koma maks 12, abaikan tak dikenal, termasuk preset `Perlu Tindakan Admin` & label `MENUNGGU_SPAREPART` = `Menunggu Komponen`), `technicianId`, `dateFrom`/`dateTo`, `owner=me` (khusus `ADMIN_SERVICE`), dan `paymentStatus` (khusus peran kantor via agregat subquery SQL agar paginasi & total 10/halaman akurat tanpa N+1).
+    - `app/Services/TicketAssignmentService.php` — pengalihan ke teknisi aktif (3 kalimat riwayat asli tanpa mengubah status tiket) dan `WARRANTY_CLAIM` (`technician_id=NULL`, `status=CLAIM_GARANSI`, `service_type="Claim Garansi"`, `estimated_cost=0`, riwayat asli), menolak status terminal & `CLAIM_GARANSI`, semua dalam transaksi.
+    - `app/Policies/ServicePolicy.php` (didaftarkan di `app/Providers/AppServiceProvider.php`) — `view` (semua user login), `operate` (kantor + pemilik/Kepala Toko, pesan 403 pemilik persis asli), `transfer` (`operate` + non-terminal + bukan `CLAIM_GARANSI`).
+    - `app/Support/ActorLabel.php` (`<Admin pemilik> (dilanjutkan Kepala Toko: <nama>)` + role pemilik), `app/Support/BackUrl.php` (sanitasi `?back=` hanya path internal `/services`), tambahan `Format::shortDateText` & `Format::durationText` di `app/Support/Format.php`.
+  - **Controller, FormRequest, & Rute:**
+    - `app/Http/Requests/Services/AssignTechnicianRequest.php` (`errorBag = 'transfer'`, otorisasi `operate` sebelum validasi) dan update `app/Http/Requests/Services/StoreServiceIntakeRequest.php` (`$redirectRoute = 'services.create'` agar gagal validasi dari modal `/services` mengarah ke `/services/new` dengan `old()` terisi).
+    - `app/Http/Controllers/ServiceController.php` (`index`, `create`, `store`, `show`, `assignTechnician` — tipis, eager loading lengkap tanpa N+1).
+    - `routes/web.php` — mengganti placeholder `/services` ke `ServiceController@index`, memindahkan `GET /services/{service}` ke grup `auth` + `valid.session` (Teknisi read-only), dan menambahkan `POST /services/{service}/assign-technician` di grup `office`.
+  - **Views, Alpine JS, & CSS:**
+    - `resources/views/services/index.blade.php` — heading + breadcrumb, tombol `Tiket Baru` membuka `<x-modal>` varian `intake-modal--brand-head` berisi `_intake-form` (fallback link `/services/new` tanpa JS), `.service-filter-bar` dengan preset periode + filter otomatis Alpine (select/tanggal langsung, cari 350 ms, Enter langsung, tombol `Terapkan` di `<noscript>`), tabel 7 kolom kantor / 6 kolom teknisi dengan baris klik-tautan `?back=`, dan paginasi 10/halaman.
+    - `resources/views/services/show.blade.php` + partials `resources/views/services/partials/{_status-timeline,_sidebar,_activity-panel}.blade.php` — kerangka detail lengkap (`.ticket-hero`, `.ticket-owner-notice`, `.ticket-workspace` / `.ticket-layout`, Informasi Pelanggan & Perangkat, `Riwayat Status` panah chevron + penempelan foto ke kejadian terakhir status `MASUK`/`PROSES`/`DIAMBIL` + tombol ‹ › + pratinjau foto lightbox ESC, panel samping `Detail` + `Alihkan Tiket`, panel `Aktivitas Pengerjaan`/`Aktivitas Claim Garansi`).
+    - `resources/js/app.js` — komponen Alpine `serviceFilterBar`, `clickableTable`, `statusTimeline` (menghormati `prefers-reduced-motion`), `transferTicketForm`, `photoLightbox`.
+    - `resources/css/app.css` — append-only `/* === T07 tambahan === */` (+20 baris, 0 hapus, tanpa warna hex).
+  - **Test:** `tests/Unit/FinancialSummaryTest.php`, `tests/Unit/ActorLabelTest.php`, `tests/Unit/BackUrlTest.php`, `tests/Feature/ServiceListTest.php`, `tests/Feature/ServiceDetailTest.php`, `tests/Feature/TicketAssignmentTest.php`, serta penyesuaian 2 asersi halaman detail sementara T06 pada `tests/Feature/ServiceIntakeTest.php`.
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (145 tests, 145 passed, 1360 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list --path=services` → 5 rute servis terdaftar sesuai akses peran.
+  - `git diff --stat resources/css/app.css` → **LULUS** (+20 insertions, 0 deletions, murni append-only).
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/services` → **0 temuan**.
+  - Grep alternasi kelas CSS utama di `resources/css/app.css`: **81 dari 82** kelas ditemukan; 1 kelas tanpa rule tersendiri adalah `.status-tone-neutral` (disalin persis dari `ServiceDetailPage.tsx` karena styling default `.status-flow-item` sudah netral).
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - `POST /services/{service}/assign-technician` mengecek `ServicePolicy::operate` pada `AssignTechnicianRequest::authorize()` (mengembalikan 403 dengan pesan kepemilikan persis asli untuk admin lain), sementara guard status `CLAIM_GARANSI`/terminal divalidasi di `TicketAssignmentService::assign()` ke error bag `transfer` (sehingga pesan galat tampil rapi sebagai `.error-text` bila terjadi kondisi balapan); `ServicePolicy::transfer` dipakai untuk visibilitas blok Alihkan Tiket dan diuji langsung di `TicketAssignmentTest`.
+  - `npm run build` dan verifikasi visual/interaksi browser diserahkan ke orkestrator sesuai batasan task.

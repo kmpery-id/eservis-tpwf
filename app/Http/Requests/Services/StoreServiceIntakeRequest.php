@@ -16,6 +16,8 @@ use Illuminate\Validation\Validator;
 
 class StoreServiceIntakeRequest extends FormRequest
 {
+    protected $redirectRoute = 'services.create';
+
     public function authorize(): bool
     {
         return $this->user()?->isOffice() ?? false;

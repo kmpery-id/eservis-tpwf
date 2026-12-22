@@ -1,78 +1,157 @@
-{{-- TODO(T07): Ganti halaman detail sementara ini dengan halaman detail tiket lengkap di T07. --}}
 @extends('layouts.app')
 
 @section('title', $service->service_code)
 
+@php
+    use App\Support\Format;
+
+    $ownerName = (string) ($service->creator?->name ?? '');
+@endphp
+
 @section('content')
-    <section class="page-stack">
-        <div class="page-heading">
+    <section
+        class="page-stack service-detail-page"
+        x-data="{}"
+    >
+        <div class="page-heading compact-page-heading">
             <div>
                 <x-breadcrumbs :items="[
                     ['label' => 'Dashboard', 'href' => route('dashboard')],
-                    ['label' => 'Tiket Servis', 'href' => route('services.index')],
+                    ['label' => 'Tiket Servis', 'href' => $backUrl],
                     ['label' => $service->service_code],
                 ]" />
-                <h2>{{ $service->service_code }}</h2>
+                <h2>Detail Tiket</h2>
             </div>
-            <div class="search-inline">
-                <x-status-badge :status="$service->status" />
-                <a class="secondary-button" href="{{ route('services.create') }}">Buat Tiket Baru</a>
-            </div>
+            <a class="icon-button" href="{{ $backUrl }}" title="Kembali">
+                <x-icon name="ArrowLeft" :size="17" />
+                Kembali
+            </a>
         </div>
 
         @if (session('status'))
-            <p class="success-text">{{ session('status') }}</p>
+            <p class="success-text" role="status">{{ session('status') }}</p>
         @endif
 
-        <div class="panel">
-            <h3>Ringkasan Tiket</h3>
-            <dl class="description-list">
-                <dt>Kode Tiket</dt>
-                <dd>{{ $service->service_code }}</dd>
+        @if (! $canTransfer && $errors->transfer->any())
+            <p class="error-text" role="alert">{{ $errors->transfer->first() }}</p>
+        @endif
 
-                <dt>Status</dt>
-                <dd><x-status-badge :status="$service->status" /></dd>
-
-                <dt>Jenis Servis</dt>
-                <dd>{{ $service->service_type }}</dd>
-
-                <dt>Teknisi</dt>
-                <dd>
-                    @if ($service->service_type === \App\Models\Service::TYPE_WARRANTY_CLAIM)
-                        Claim Garansi
-                    @else
-                        {{ $service->technician?->name ?? 'Belum ditugaskan' }}
+        <div class="ticket-hero panel">
+            <div>
+                <div class="ticket-hero-title">
+                    <h2>{{ $service->service_code }}</h2>
+                    <x-status-badge :status="$service->status" />
+                    @if ($isOffice)
+                        <x-status-badge :status="$financialSummary->paymentStatus" />
                     @endif
-                </dd>
-
-                <dt>Pelanggan</dt>
-                <dd>{{ $service->customer->name }} ({{ $service->customer->phone }})</dd>
-
-                <dt>Perangkat</dt>
-                <dd>{{ trim($service->device->device_type . ' ' . $service->device->brand . ' ' . $service->device->model) }}</dd>
-
-                <dt>Keluhan</dt>
-                <dd>{{ $service->complaint }}</dd>
-
-                <dt>Jumlah Foto</dt>
-                <dd>{{ $photos->count() }} foto</dd>
-            </dl>
-
-            @if ($photos->isNotEmpty())
-                <div class="photo-preview-grid">
-                    @foreach ($photos as $index => $photo)
-                        <figure class="photo-preview-card">
-                            <a href="{{ route('photos.show', $photo->public_token) }}" target="_blank" rel="noopener">
-                                <img
-                                    src="{{ route('photos.show', $photo->public_token) }}"
-                                    alt="Foto kondisi awal {{ $index + 1 }}"
-                                >
-                            </a>
-                            <figcaption>{{ $photo->original_name ?: 'Foto ' . ($index + 1) }}</figcaption>
-                        </figure>
-                    @endforeach
                 </div>
+                <p>Masuk {{ Format::dateText($service->received_at) }}</p>
+            </div>
+            <div class="ticket-hero-meta">
+                {{-- Slot aksi hero ditambahkan di T09 (Approval), T15 (Tanda Terima), T16 (WhatsApp). --}}
+            </div>
+        </div>
+
+        @if ($isReadOnlyAdmin)
+            <div class="ticket-owner-notice is-readonly" role="status">
+                <strong>Hanya lihat.</strong> Tiket ini ditangani <b>{{ $ownerName !== '' ? $ownerName : 'admin lain' }}</b>. Hanya {{ $ownerName !== '' ? $ownerName : 'admin penerima' }} atau Kepala Toko yang dapat melanjutkan prosesnya.
+            </div>
+        @elseif ($isContinuingForOwner)
+            <div class="ticket-owner-notice is-continuing" role="status">
+                <strong>Anda melanjutkan tiket milik {{ $ownerName }}.</strong> Setiap aktivitas akan tercatat sebagai "{{ $ownerName }} (dilanjutkan Kepala Toko: {{ $currentUser->name }})", dan performa tetap masuk ke {{ $ownerName }}.
+            </div>
+        @endif
+
+        <div class="ticket-workspace">
+            <div class="ticket-layout">
+                <div class="panel ticket-info-panel compact-ticket-summary">
+                    <div class="info-section">
+                        <h3>Informasi Pelanggan</h3>
+                        <dl class="detail-list two-up-list">
+                            <div class="detail-field">
+                                <dt>Nama</dt>
+                                <dd>{{ $service->customer->name }}</dd>
+                            </div>
+                            <div class="detail-field">
+                                <dt>Telepon</dt>
+                                <dd>{{ $service->customer->phone }}</dd>
+                            </div>
+                            <div class="detail-field span-full">
+                                <dt>Alamat</dt>
+                                <dd>{{ $service->customer->address ?: '-' }}</dd>
+                            </div>
+                        </dl>
+                    </div>
+
+                    <div class="info-section">
+                        <h3>Informasi Perangkat</h3>
+                        <dl class="detail-list three-up-list">
+                            <div class="detail-field">
+                                <dt>Jenis</dt>
+                                <dd>{{ $service->device->device_type }}</dd>
+                            </div>
+                            <div class="detail-field">
+                                <dt>Merk</dt>
+                                <dd>{{ $service->device->brand }}</dd>
+                            </div>
+                            <div class="detail-field">
+                                <dt>Model</dt>
+                                <dd>{{ $service->device->model }}</dd>
+                            </div>
+                            <div class="detail-field">
+                                <dt>Serial Number</dt>
+                                <dd>{{ $service->device->serial_number ?: '-' }}</dd>
+                            </div>
+                            <div class="detail-field">
+                                <dt>Kelengkapan</dt>
+                                <dd>{{ $service->accessories ?: '-' }}</dd>
+                            </div>
+                            <div class="detail-field span-full">
+                                <dt>Keluhan Pelanggan</dt>
+                                <dd>{{ $service->complaint }}</dd>
+                            </div>
+                        </dl>
+                    </div>
+
+                    @include('services.partials._status-timeline')
+                </div>
+
+                @include('services.partials._sidebar')
+            </div>
+
+            {{-- Slot panel diagnosis (T08), estimasi & biaya (T09), pembayaran (T10) disisipkan di sini. --}}
+            @if ($isTechnician || $isClaimTicket)
+                @include('services.partials._activity-panel')
             @endif
         </div>
+
+        <dialog
+            class="modal-layer"
+            aria-label="Pratinjau dokumentasi servis"
+            tabindex="-1"
+            x-data="photoLightbox()"
+            x-ref="dialog"
+            @open-photo-preview.window="show($event.detail)"
+            @keydown.escape.prevent.stop="hide()"
+        >
+            <div class="photo-lightbox" @mousedown.self="hide()">
+                <button
+                    aria-label="Tutup foto"
+                    class="photo-lightbox-close"
+                    data-autofocus
+                    type="button"
+                    @click="hide()"
+                >
+                    <x-icon name="X" :size="20" />
+                </button>
+                <div class="photo-lightbox-content">
+                    <img alt="Pratinjau dokumentasi servis" :src="url">
+                    <div class="photo-lightbox-note" x-cloak x-show="note !== ''">
+                        <strong>Catatan checkpoint</strong>
+                        <p x-text="note"></p>
+                    </div>
+                </div>
+            </div>
+        </dialog>
     </section>
 @endsection

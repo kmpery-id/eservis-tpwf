@@ -35,12 +35,15 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
     Route::post('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password.update');
 
     Route::get('/dashboard', [PlaceholderController::class, 'dashboard'])->name('dashboard'); // TODO(T13)
-    Route::get('/services', [PlaceholderController::class, 'services'])->name('services.index'); // TODO(T07)
+    Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
+    Route::get('/services/{service}', [ServiceController::class, 'show'])->whereNumber('service')->name('services.show');
 
     Route::middleware('office')->group(function (): void {
         Route::get('/services/new', [ServiceController::class, 'create'])->name('services.create');
         Route::post('/services', [ServiceController::class, 'store'])->name('services.store');
-        Route::get('/services/{service}', [ServiceController::class, 'show'])->whereNumber('service')->name('services.show'); // TODO(T07)
+        Route::post('/services/{service}/assign-technician', [ServiceController::class, 'assignTechnician'])
+            ->whereNumber('service')
+            ->name('services.assign-technician');
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
         Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');

@@ -14,3 +14,6 @@ Mode otonom sejak 2026-12-23 (user tidur): bila ragu pada desain/perilaku, orkes
 
 ## Keputusan mode otonom
 (diisi di bawah)
+- D-09 · T07 · Filter daftar tiket di lebar 1025–1399px: tombol aksi (Tiket saya/Reset) turun ke baris kedua, rata kanan. Alasan: kontrol periode (preset + 2 tanggal) lebih lebar dari versi asli → meluap 90 px di 1280px. Alternatif: perkecil kontrol. Dampak: murni CSS (`app.css`, blok "Koreksi orkestrator (T07)").
+- D-10 · T07 · Tautan "Tiket Baru" berupa `<a href="/services/new">` yang di-upgrade JS menjadi modal intake (tetap jalan tanpa JS). Alasan: progressive enhancement. Alternatif: tombol murni JS.
+- D-11 · T07 · Detail tiket sengaja belum memuat Perbarui Status/Diagnosis/Estimasi/Approval/Pembayaran/Serah terima/Tanda Terima/WhatsApp — ditambahkan task T08–T15 (kerangka `ticket-workspace`/`ticket-layout` disiapkan).

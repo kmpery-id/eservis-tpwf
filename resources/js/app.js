@@ -1084,6 +1084,349 @@ Alpine.data('intakeForm', ({
     },
 }));
 
+function formatInputDate(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function periodPresetRange(mode) {
+    const today = new Date();
+    const fromDate = new Date(today);
+    if (mode === 'yesterday') {
+        fromDate.setDate(today.getDate() - 1);
+        const yesterday = formatInputDate(fromDate);
+        return { from: yesterday, to: yesterday };
+    }
+    if (mode === 'last7') fromDate.setDate(today.getDate() - 6);
+    if (mode === 'last30') fromDate.setDate(today.getDate() - 29);
+    if (mode === 'thisMonth') fromDate.setDate(1);
+    return { from: formatInputDate(fromDate), to: formatInputDate(today) };
+}
+
+function inferPeriodMode(dateFrom, dateTo) {
+    if (!dateFrom && !dateTo) {
+        return 'all';
+    }
+    const presets = ['today', 'yesterday', 'last7', 'last30', 'thisMonth'];
+    return (
+        presets.find((mode) => {
+            const range = periodPresetRange(mode);
+            return dateFrom === range.from && dateTo === range.to;
+        }) || 'custom'
+    );
+}
+
+Alpine.data('serviceFilterBar', ({
+    baseUrl = '/services',
+    isOffice = false,
+    isAdminService = false,
+    q = '',
+    status = '',
+    paymentStatus = '',
+    technicianId = '',
+    dateFrom = '',
+    dateTo = '',
+    onlyMine = false,
+} = {}) => ({
+    baseUrl,
+    isOffice: Boolean(isOffice),
+    isAdminService: Boolean(isAdminService),
+    q: String(q || ''),
+    status: String(status || ''),
+    paymentStatus: String(paymentStatus || ''),
+    technicianId: String(technicianId || ''),
+    dateFrom: String(dateFrom || ''),
+    dateTo: String(dateTo || ''),
+    onlyMine: Boolean(onlyMine),
+    periodMode: inferPeriodMode(String(dateFrom || ''), String(dateTo || '')),
+    _debounceTimer: null,
+
+    get hasActiveFilters() {
+        return Boolean(
+            this.q.trim() ||
+                this.status ||
+                (this.isOffice && this.paymentStatus) ||
+                this.technicianId ||
+                this.dateFrom ||
+                this.dateTo ||
+                (this.isAdminService && this.onlyMine),
+        );
+    },
+
+    destroy() {
+        if (this._debounceTimer !== null) {
+            window.clearTimeout(this._debounceTimer);
+        }
+    },
+
+    onSearchInput() {
+        if (this._debounceTimer !== null) {
+            window.clearTimeout(this._debounceTimer);
+        }
+        this._debounceTimer = window.setTimeout(() => {
+            this._debounceTimer = null;
+            this.applyNow();
+        }, 350);
+    },
+
+    submitNow() {
+        if (this._debounceTimer !== null) {
+            window.clearTimeout(this._debounceTimer);
+            this._debounceTimer = null;
+        }
+        this.applyNow();
+    },
+
+    selectPeriod(mode) {
+        this.periodMode = mode;
+        if (mode === 'custom') {
+            return;
+        }
+        if (mode === 'all') {
+            this.dateFrom = '';
+            this.dateTo = '';
+            this.applyNow();
+            return;
+        }
+        const range = periodPresetRange(mode);
+        this.dateFrom = range.from;
+        this.dateTo = range.to;
+        this.applyNow();
+    },
+
+    resetPeriod() {
+        this.periodMode = 'all';
+        this.dateFrom = '';
+        this.dateTo = '';
+        this.applyNow();
+    },
+
+    toggleOnlyMine() {
+        if (!this.isAdminService) {
+            return;
+        }
+        this.onlyMine = !this.onlyMine;
+        this.applyNow();
+    },
+
+    resetFilters() {
+        this.q = '';
+        this.status = '';
+        this.paymentStatus = '';
+        this.technicianId = '';
+        this.dateFrom = '';
+        this.dateTo = '';
+        this.onlyMine = false;
+        this.periodMode = 'all';
+        this.submitNow();
+    },
+
+    applyNow() {
+        const params = new URLSearchParams();
+        if (this.isAdminService && this.onlyMine) {
+            params.set('owner', 'me');
+        }
+        if (this.q.trim()) {
+            params.set('q', this.q.trim());
+        }
+        if (this.status) {
+            params.set('status', this.status);
+        }
+        if (this.isOffice && this.paymentStatus) {
+            params.set('paymentStatus', this.paymentStatus);
+        }
+        if (this.technicianId) {
+            params.set('technicianId', this.technicianId);
+        }
+        if (this.dateFrom) {
+            params.set('dateFrom', this.dateFrom);
+        }
+        if (this.dateTo) {
+            params.set('dateTo', this.dateTo);
+        }
+
+        const qs = params.toString();
+        window.location.assign(qs ? `${this.baseUrl}?${qs}` : this.baseUrl);
+    },
+}));
+
+Alpine.data('clickableTable', () => ({
+    openRow(event, href) {
+        if (!href || event.defaultPrevented) {
+            return;
+        }
+        if (
+            event.target instanceof HTMLElement &&
+            event.target.closest("a, button, input, select, textarea, label, summary, [role='button']")
+        ) {
+            return;
+        }
+        if (window.getSelection()?.toString()) {
+            return;
+        }
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button === 1) {
+            window.open(href, '_blank', 'noopener');
+            return;
+        }
+        window.location.assign(href);
+    },
+}));
+
+Alpine.data('statusTimeline', () => ({
+    edges: { start: true, end: true },
+    _observer: null,
+
+    init() {
+        this.$nextTick(() => {
+            const rail = this.$refs.rail;
+            if (!rail) {
+                return;
+            }
+
+            if (typeof ResizeObserver !== 'undefined') {
+                this._observer = new ResizeObserver(() => this.updateEdges());
+                this._observer.observe(rail);
+            }
+
+            const target = rail.scrollWidth - rail.clientWidth;
+            if (target > 0) {
+                const reduceMotion =
+                    typeof window.matchMedia === 'function' &&
+                    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                if (reduceMotion) {
+                    rail.scrollLeft = target;
+                } else {
+                    rail.scrollTo({ left: target, behavior: 'smooth' });
+                }
+            }
+
+            this.updateEdges();
+        });
+    },
+
+    destroy() {
+        if (this._observer) {
+            this._observer.disconnect();
+        }
+    },
+
+    updateEdges() {
+        const rail = this.$refs.rail;
+        if (!rail) {
+            return;
+        }
+
+        this.edges = {
+            start: rail.scrollLeft <= 4,
+            end: rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 4,
+        };
+    },
+
+    scrollByStep(direction) {
+        const rail = this.$refs.rail;
+        if (!rail) {
+            return;
+        }
+
+        const reduceMotion =
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        rail.scrollBy({
+            left: direction * 240,
+            behavior: reduceMotion ? 'auto' : 'smooth',
+        });
+    },
+}));
+
+Alpine.data('transferTicketForm', ({
+    transferType = 'TECHNICIAN',
+    technicianId = '',
+} = {}) => ({
+    transferType: String(transferType || 'TECHNICIAN'),
+    technicianId: String(technicianId || ''),
+
+    onSelectWarranty() {
+        if (this.transferType === 'WARRANTY_CLAIM') {
+            this.technicianId = '';
+        }
+    },
+}));
+
+Alpine.data('photoLightbox', () => ({
+    open: false,
+    url: '',
+    note: '',
+    _previouslyFocused: null,
+
+    init() {
+        const dialog = this.$refs.dialog;
+        if (!dialog) {
+            return;
+        }
+
+        dialog.addEventListener('cancel', (event) => {
+            event.preventDefault();
+            this.hide();
+        });
+    },
+
+    show(detail = {}) {
+        const nextUrl = typeof detail?.url === 'string' ? detail.url : '';
+        if (!nextUrl) {
+            return;
+        }
+
+        this.url = nextUrl;
+        this.note = typeof detail?.note === 'string' ? detail.note : '';
+        this.open = true;
+
+        const dialog = this.$refs.dialog;
+        if (!dialog) {
+            return;
+        }
+
+        this._previouslyFocused =
+            document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : null;
+
+        if (!dialog.open) {
+            try {
+                dialog.showModal();
+            } catch {
+                dialog.setAttribute('open', '');
+            }
+        }
+
+        syncModalScrollLock();
+
+        requestAnimationFrame(() => {
+            const initial = dialog.querySelector('[data-autofocus]');
+            (initial || dialog).focus({ preventScroll: true });
+        });
+    },
+
+    hide() {
+        this.open = false;
+        const dialog = this.$refs.dialog;
+        if (dialog && dialog.open) {
+            dialog.close();
+        }
+
+        this.url = '';
+        this.note = '';
+        syncModalScrollLock();
+
+        if (this._previouslyFocused && this._previouslyFocused.isConnected) {
+            this._previouslyFocused.focus({ preventScroll: true });
+        }
+        this._previouslyFocused = null;
+    },
+}));
+
 window.appFetch = appFetch;
 window.Alpine = Alpine;
 Alpine.start();

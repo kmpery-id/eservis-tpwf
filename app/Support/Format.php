@@ -68,6 +68,35 @@ final class Format
         return $prefix.number_format(abs($amount), 0, ',', '.');
     }
 
+    public static function shortDateText(DateTimeInterface|string|null $value): string
+    {
+        return (string) preg_replace('/ \d{4},/', ',', self::dateText($value));
+    }
+
+    public static function durationText(?int $totalMinutes): string
+    {
+        if ($totalMinutes === null || $totalMinutes <= 0) {
+            return '';
+        }
+
+        if ($totalMinutes % 1440 === 0) {
+            return intdiv($totalMinutes, 1440).' hari';
+        }
+
+        if ($totalMinutes % 60 === 0) {
+            return intdiv($totalMinutes, 60).' jam';
+        }
+
+        if ($totalMinutes > 60) {
+            $hours = intdiv($totalMinutes, 60);
+            $minutes = $totalMinutes % 60;
+
+            return "{$hours} jam {$minutes} menit";
+        }
+
+        return "{$totalMinutes} menit";
+    }
+
     private static function timezone(): string
     {
         if (function_exists('app') && app()->bound('config')) {
