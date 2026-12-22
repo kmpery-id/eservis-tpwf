@@ -7029,3 +7029,25 @@ select[aria-invalid="true"] {
     grid-template-columns: 1fr;
   }
 }
+
+/* === T10 tambahan === */
+.intake-modal-body:has(> .payment-modal-content) {
+  padding: 0;
+}
+
+.payment-modal-content .error-text {
+  margin-bottom: 12px;
+}
+
+.payment-amount-refund {
+  color: rgb(var(--c-danger));
+  font-weight: 600;
+}
+
+a.intake-modal-close {
+  text-decoration: none;
+}
+
+dialog.modal-layer[open] {
+  z-index: 60;
+}

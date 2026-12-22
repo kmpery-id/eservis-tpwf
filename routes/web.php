@@ -8,6 +8,7 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DiagnosisController;
 use App\Http\Controllers\EstimateController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PhotoController;
 use App\Http\Controllers\PlaceholderController;
 use App\Http\Controllers\ProfileController;
@@ -74,6 +75,9 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
         Route::post('/services/{service}/approvals', [ApprovalController::class, 'store'])
             ->whereNumber('service')
             ->name('services.approvals.store');
+        Route::post('/services/{service}/payments', [PaymentController::class, 'store'])
+            ->whereNumber('service')
+            ->name('services.payments.store');
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
         Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');

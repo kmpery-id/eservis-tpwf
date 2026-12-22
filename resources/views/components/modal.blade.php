@@ -5,6 +5,7 @@
     'brandHead' => false,
     'size' => null,
     'closeable' => true,
+    'closeHref' => null,
     'label' => null,
     'open' => false,
 ])
@@ -19,6 +20,7 @@
     x-ref="dialog"
     aria-label="{{ $label ?? $title ?? 'Dialog' }}"
     tabindex="-1"
+    @if ($open) open @endif
     @open-modal.window="if ($event.detail === name) show()"
     @close-modal.window="if (! $event.detail || $event.detail === name) hide()"
     @keydown.escape.prevent.stop="if (closeable) hide()"
@@ -40,14 +42,25 @@
                     @endisset
 
                     @if ($closeable)
-                        <button
-                            aria-label="Tutup dialog"
-                            class="intake-modal-close"
-                            type="button"
-                            @click="hide()"
-                        >
-                            <x-icon name="X" :size="18" />
-                        </button>
+                        @if ($closeHref)
+                            <a
+                                aria-label="Tutup dialog"
+                                class="intake-modal-close"
+                                href="{{ $closeHref }}"
+                                @click.prevent="hide()"
+                            >
+                                <x-icon name="X" :size="18" />
+                            </a>
+                        @else
+                            <button
+                                aria-label="Tutup dialog"
+                                class="intake-modal-close"
+                                type="button"
+                                @click="hide()"
+                            >
+                                <x-icon name="X" :size="18" />
+                            </button>
+                        @endif
                     @endif
                 </header>
             @endif

@@ -114,7 +114,15 @@ class ServiceController extends Controller
                 ->withExists('approvalItems as has_approval_history')
                 ->orderBy('created_at')
                 ->orderBy('id'),
-            'payments',
+            'payments' => fn ($query) => $query
+                ->leftJoin('users as payment_receivers', 'payment_receivers.id', '=', 'payments.received_by')
+                ->select([
+                    'payments.*',
+                    'payment_receivers.name as receiver_name',
+                    'payment_receivers.role as receiver_role',
+                ])
+                ->orderBy('payments.paid_at')
+                ->orderBy('payments.id'),
             'diagnoses' => fn ($query) => $query
                 ->orderBy('created_at')
                 ->orderBy('id'),
@@ -142,6 +150,20 @@ class ServiceController extends Controller
         }
 
         $service->load($relations);
+
+        foreach ($service->payments as $payment) {
+            $receiverName = $payment->getAttribute('receiver_name');
+            $receiverRole = $payment->getAttribute('receiver_role');
+            if (is_string($receiverName) && $receiverName !== '') {
+                $receiver = new User;
+                $receiver->forceFill([
+                    'id' => $payment->received_by,
+                    'name' => $receiverName,
+                    'role' => is_string($receiverRole) ? Role::tryFrom($receiverRole) : null,
+                ]);
+                $payment->setRelation('receiver', $receiver);
+            }
+        }
 
         $financialSummary = FinancialSummary::forService($service);
         $backUrl = BackUrl::sanitize(is_scalar($request->query('back')) ? (string) $request->query('back') : null);
@@ -270,6 +292,13 @@ class ServiceController extends Controller
             || ($request->session()->get('errors')?->hasBag('approval') ?? false)
         );
 
+        $canRecordPayment = $isOffice && $canOperate && $service->status !== ServiceStatus::DIAMBIL;
+        $openPaymentModal = $canRecordPayment && (
+            $request->boolean('payment')
+            || ($request->session()->get('errors')?->hasBag('payment') ?? false)
+        );
+        $fillFinalPaymentRequested = $canRecordPayment && $request->boolean('fill_final');
+
         $workActivities = $service->activities
             ->filter(static fn (ServiceActivity $activity): bool => $activity->activity_type === ActivityType::WORK_PROGRESS)
             ->values();
@@ -331,6 +360,9 @@ class ServiceController extends Controller
             'openComponentForm' => $openComponentForm,
             'canShowApprovalButton' => $canShowApprovalButton,
             'openApprovalModal' => $openApprovalModal,
+            'canRecordPayment' => $canRecordPayment,
+            'openPaymentModal' => $openPaymentModal,
+            'fillFinalPaymentRequested' => $fillFinalPaymentRequested,
         ]);
     }
 

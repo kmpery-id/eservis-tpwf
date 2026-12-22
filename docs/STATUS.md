@@ -11,7 +11,9 @@
 | T06 | Intake servis + foto kondisi awal | selesai (lulus review Claude) | d42d7a6 |
 | T07 | Daftar tiket + detail (kerangka) + Alihkan Tiket + FinancialSummary | selesai (lulus review Claude) | 2c8e669 |
 | T08 | Pemeriksaan & diagnosis oleh Teknisi | selesai (lulus review Claude) | 34f3113 |
-| T09 | Estimasi & Biaya Servis + Approval (Admin) | selesai (lulus review Claude, +2 koreksi orkestrator) | lihat `git log` (feat(T09)) |
+| T09 | Estimasi & Biaya Servis + Approval (Admin) | selesai (lulus review Claude, +2 koreksi orkestrator) | 73b97e1 |
+| T10 | Pembayaran (catat, pelunasan, refund) | selesai (lulus review Claude) | lihat `git log` (feat(T10)) |
+| T10 | Pembayaran + FinancialSummary | menunggu review | — |
 | T09 | Estimasi & Biaya Servis + Approval (dicatat Admin) | menunggu review | — |
 | T08 | Pemeriksaan & Diagnosis oleh Teknisi | menunggu review | — |
 | T02 | Shell UI, komponen dasar, tema coral | menunggu review | — |
@@ -27,6 +29,12 @@
 - Skema dicek langsung di MariaDB: semua CHECK aktif (harga komponen NULL, subtotal=qty*harga, enum status/peran/pembayaran/approval).
 - Audit jejak Gemini: 8 perintah (baca/grep, migrate:fresh, db:show); tidak menyentuh `.env`, tidak ada git/composer/npm, tidak keluar folder project.
 - Deviasi diterima: `session_*` pakai dateTime; `public_token` diberi indeks unik; tabel append-only hanya `created_at`.
+
+## Review T10 (orkestrator)
+- Dijalankan ulang: `php artisan test` hijau (195 test, 2070 assertion), `pint --test` bersih, `npm run build` sukses. Kode `PaymentService` dibaca langsung: seluruh validasi + hitung sisa di dalam transaksi dengan `lockForUpdate` + pembacaan ulang item/pembayaran terkunci.
+- E2E browser (DB test terpisah) **29/29** secara substansi (4 ✖ awal hanya regex peka huruf: label strip tampil kapital via CSS; angka diverifikasi ulang): panel + strip, modal (3 jenis, Tunai/Transfer/QRIS), dialog konfirmasi berisi nominal, bayar sebagian (Sebagian, tidak mengunci), melebihi sisa ditolak (pesan persis), **Isi Sisa Tagihan** (250.000 + Pelunasan), LUNAS + hint kunci biaya, bayar lagi saat lunas ditolak, refund > bersih ditolak, refund sah (Terbayar turun, kunci terbuka lagi), riwayat 3 baris + penerima + catatan, tiket tanpa biaya ditolak, **DIAMBIL tak bisa dibayar** (tombol hilang + server menolak), validasi nominal 0/desimal/metode, **3 pembayaran paralel pada sisa 250.000 → `200,422,422`, total tepat 200.000**, otorisasi (admin lain 403, Teknisi tanpa panel, Kepala boleh), filter daftar `paymentStatus=SEBAGIAN`. 0 error konsol.
+- `web-check` terautentikasi (admin1, teknisi1, kepala): `HASIL: LULUS (0 peringatan)` ×3.
+- Audit Gemini: 17 perintah shell, tanpa pelanggaran, 14 file, `denied_actions` kosong, handoff langkah terakhir.
 
 ## Review T09 (orkestrator)
 - Dijalankan ulang: `php artisan test` hijau (**184 test**, 1.9k+ assertion), `pint --test` bersih, `npm run build` sukses.
@@ -386,3 +394,33 @@
 - **Catatan / hal yang perlu dicermati reviewer:**
   - Kondisi tombol Tambah/Hapus komponen di tampilan (`$canAdminAddComponent`) menyelaraskan dengan guard backend SPEC 04 (`! ServiceStatusService::isTerminal($service->status)`, mencakup `SELESAI` & `MENUNGGU_DIAMBIL`) agar tombol tidak muncul pada tiket selesai yang pasti ditolak backend.
   - `npm run build` dan uji interaksi browser diserahkan ke orkestrator sesuai batasan task.
+
+
+## Laporan T10 (pelaksana)
+- **Yang dibuat:**
+  - **Domain Service (`app/Services/`):**
+    - `PaymentService.php` — satu pintu pencatatan pembayaran (`record`) di dalam satu `DB::transaction` dengan `lockForUpdate` pada baris tiket dan locking read ulang atas `service_items` serta `payments` sebelum menghitung `FinancialSummary::calculate` (mencegah celah konkurensi/model basi agar dua pembayaran atau refund bersamaan tidak pernah melebihi sisa tagihan / total pembayaran bersih). Menegakkan otorisasi `ServicePolicy::operate`, menolak tiket `DIAMBIL`, biaya jasa 0 / klaim garansi (`TANPA_BIAYA`), nominal non-integer/≤0, nominal melebihi sisa tagihan, dan refund melebihi total pembayaran bersih dengan pesan galat identik aplikasi asli (`SPEC 04`), bersifat append-only (tanpa edit/hapus), mengembalikan pembayaran baru + `FinancialSummary` terbaru.
+  - **FormRequest, Controller, & Rute:**
+    - `StorePaymentRequest.php` (validasi + normalisasi input nominal berpemisah ribuan seperti `150.000` sambil tetap menolak desimal non-integer seperti `150.5`, errorBag `payment`, otorisasi `ServicePolicy::operate`).
+    - `PaymentController.php` (controller tipis `store`, menjaga `?back=` tersanitasi, redirect dengan flash `Pembayaran berhasil dicatat.`).
+    - `routes/web.php` — menambahkan `POST /services/{service}/payments` (`services.payments.store`) di grup `auth` + `valid.session` + `office`.
+    - `ServiceController.php` — memuat relasi `payments` terurut `paid_at ASC, id ASC` dengan `LEFT JOIN users` dan hidrasi relasi `receiver` (0 query tambahan sehingga tes jumlah query konstan tanpa N+1 tetap terjaga), serta menyiapkan state `$canRecordPayment`, `$openPaymentModal`, dan `$fillFinalPaymentRequested`.
+  - **Tampilan, Komponen, Alpine JS, & CSS:**
+    - `resources/views/services/partials/_payment-panel.blade.php` — panel `Pembayaran` khusus peran kantor dengan badge status bayar, strip 4 angka (`Total Jasa`, `Terbayar`, `Sisa Tagihan`, `Status`), tombol `Catat Pembayaran` (hilang pada `DIAMBIL` & admin read-only, tanpa tombol `Cetak Ringkasan` T15), serta `<details class="inner-collapse">` `Riwayat pembayaran (n)` berisi tabel 6 kolom berlabel Indonesia (`DP`/`Pembayaran`/`Pelunasan`/`Refund/Koreksi`; `Tunai`/`Transfer`/`QRIS`), nominal refund bertanda minus (`-Rp ...`), dan penerima melalui `ActorLabel`.
+    - `resources/views/services/partials/_payment-modal.blade.php` — modal `Catat Pembayaran` (eyebrow kode tiket, ikon `Banknote`), ringkasan 3 angka, form jenis/metode/nominal (`Rp` dengan helper Alpine `nominal` kirim integer)/catatan, tombol `Isi Sisa Tagihan` (mengisi nominal = sisa, `Pelunasan`, `Tunai`, catatan default, juga berfungsi tanpa JS lewat `?payment=1&fill_final=1`), dan tombol `Simpan Pembayaran` (nonaktif bila nominal ≤ 0 di JS, tetap berfungsi tanpa JS lewat `?payment=1`).
+    - `resources/views/components/modal.blade.php` — menambahkan atribut `open` saat `$open` bernilai true dan prop opsional `closeHref` agar modal terbuka & dapat ditutup tanpa JS.
+    - `resources/views/services/show.blade.php` — menyisipkan `_payment-panel` dan `_payment-modal`.
+    - `resources/js/app.js` — memperbarui `modalLayer._openDialog()` agar mulus meng-upgrade `<dialog open>` ke top-layer `showModal()`, serta menambahkan komponen Alpine `paymentForm` (pakai ulang `nominal`, `fillFinalPayment`, `reset`, dan dialog konfirmasi persis TSX).
+    - `resources/css/app.css` — append-only `/* === T10 tambahan === */` (+22 baris, 0 hapus, memakai `rgb(var(--c-danger))` tanpa hex hardcoded).
+  - **Test:**
+    - `tests/Unit/PaymentServiceTest.php` (7 test — seluruh pesan galat persis SPEC 04, pembayaran sebagian/lunas/refund/blokir overpaid, biaya 0 & Claim Garansi, validasi nominal/jenis/metode, tes paralel/atomik dengan instance tiket basi untuk pembayaran & refund, otorisasi peran/kepemilikan, dan tes lintas-fitur kunci biaya jasa `ServiceFeeGuard` + `EstimateService` saat LUNAS, DP/sebagian tidak mengunci, serta refund membuka kunci lagi).
+    - `tests/Feature/PaymentTest.php` (4 test — otorisasi tamu/Teknisi/Admin lain 403/Kepala Toko, alur HTTP lengkap + nominal ribuan + `ActorLabel` + kunci lintas-fitur, pesan galat HTTP & pembukaan ulang modal `old()`, serta visibilitas Blade per peran, tiket `DIAMBIL`, urutan riwayat, dan fallback tanpa JS `?payment=1` & `?fill_final=1`).
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (195 tests, 195 passed, 2070 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list --path=services` → rute `POST services/{service}/payments` (`services.payments.store`) terdaftar di grup `office`.
+  - `git diff --stat resources/css/app.css` → **LULUS** (+22 insertions, 0 deletions, append-only).
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/services resources/views/components/modal.blade.php` → **0 temuan**.
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - `app/Enums/PaymentType.php` berada di luar daftar file izin T10 (`label()` saat ini mengembalikan `'Refund'`), sehingga label `'Refund/Koreksi'` pada tabel riwayat dan dropdown modal diformat langsung di Blade tanpa mengubah enum.
+  - `npm run build` dan uji interaksi browser (termasuk uji POST pembayaran paralel sungguhan di browser) diserahkan ke orkestrator sesuai batasan task.

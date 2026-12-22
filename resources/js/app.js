@@ -164,6 +164,10 @@ Alpine.data('modalLayer', ({ name = null, closeable = true, initialOpen = false 
                 ? document.activeElement
                 : null;
 
+        if (dialog.open && !dialog.matches(':modal')) {
+            dialog.close();
+        }
+
         if (!dialog.open) {
             try {
                 dialog.showModal();
@@ -228,6 +232,10 @@ Alpine.data('confirmDialogLayer', () => ({
             document.activeElement instanceof HTMLElement
                 ? document.activeElement
                 : null;
+
+        if (dialog.open && !dialog.matches(':modal')) {
+            dialog.close();
+        }
 
         if (!dialog.open) {
             try {
@@ -640,6 +648,10 @@ Alpine.data('loginForm', ({
         const dialog = this.$refs.takeoverDialog;
         if (!dialog) {
             return;
+        }
+
+        if (dialog.open && !dialog.matches(':modal')) {
+            dialog.close();
         }
 
         if (!dialog.open) {
@@ -1462,6 +1474,10 @@ Alpine.data('photoLightbox', () => ({
                 ? document.activeElement
                 : null;
 
+        if (dialog.open && !dialog.matches(':modal')) {
+            dialog.close();
+        }
+
         if (!dialog.open) {
             try {
                 dialog.showModal();
@@ -1628,6 +1644,84 @@ Alpine.data('approvalForm', ({
             message,
             confirmLabel,
             tone: isRejected ? 'danger' : 'primary',
+        });
+
+        if (confirmed) {
+            form.submit();
+        }
+    },
+}));
+
+Alpine.data('paymentForm', ({
+    serviceCode = '',
+    remaining = 0,
+    paymentType = 'PAYMENT',
+    paymentMethod = 'CASH',
+    amount = 0,
+    amountDisplay = '',
+    note = '',
+} = {}) => ({
+    serviceCode: String(serviceCode || ''),
+    remaining: Number(remaining) || 0,
+    paymentType: String(paymentType || 'PAYMENT'),
+    paymentMethod: String(paymentMethod || 'CASH'),
+    amount: Number(amount) || 0,
+    amountDisplay:
+        amountDisplay !== '' && amountDisplay !== null && amountDisplay !== undefined
+            ? String(amountDisplay)
+            : nominal.format(Number(amount) || 0),
+    note: String(note || ''),
+
+    onAmountInput(event) {
+        const parsed = nominal.parse(event?.target?.value ?? this.amountDisplay);
+        this.amount = parsed;
+        this.amountDisplay = nominal.format(parsed);
+    },
+
+    fillFinalPayment() {
+        const target = Math.max(0, Number(this.remaining) || 0);
+        this.amount = target;
+        this.amountDisplay = nominal.format(target);
+        this.paymentType = 'FINAL_PAYMENT';
+        this.paymentMethod = 'CASH';
+        this.note = 'Pelunasan biaya jasa service.';
+    },
+
+    reset() {
+        this.amount = 0;
+        this.amountDisplay = '';
+        this.paymentType = 'PAYMENT';
+        this.paymentMethod = 'CASH';
+        this.note = '';
+    },
+
+    async handleSubmit(event) {
+        event.preventDefault();
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || this.amount <= 0) {
+            return;
+        }
+
+        const isRefund = this.paymentType === 'REFUND';
+        const typeLabel = isRefund
+            ? 'refund/koreksi'
+            : this.paymentType === 'FINAL_PAYMENT'
+              ? 'pelunasan'
+              : 'pembayaran';
+        const methodLabels = {
+            CASH: 'Tunai',
+            TRANSFER: 'Transfer',
+            QRIS: 'QRIS',
+        };
+        const methodLabel = methodLabels[this.paymentMethod] || this.paymentMethod;
+        const formattedAmount = `Rp ${nominal.format(this.amount) || '0'}`;
+
+        const confirmed = await this.$store.confirm.ask({
+            eyebrow: this.serviceCode,
+            title: isRefund ? 'Catat refund/koreksi?' : `Simpan ${typeLabel}?`,
+            message: `Catat ${typeLabel} sebesar ${formattedAmount} via ${methodLabel}. Catatan pembayaran masuk ke laporan dan tidak bisa dihapus dari aplikasi.`,
+            confirmLabel: isRefund ? 'Ya, Catat Refund' : 'Ya, Simpan',
+            tone: isRefund ? 'danger' : 'primary',
         });
 
         if (confirmed) {

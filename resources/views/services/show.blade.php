@@ -147,13 +147,16 @@
 
             @if ($isOffice)
                 @include('services.partials._estimate-panel')
+                @include('services.partials._payment-panel')
             @endif
-
-            {{-- Slot panel pembayaran (T10) disisipkan di sini. --}}
         </div>
 
         @if ($canShowApprovalButton)
             @include('services.partials._approval-modal')
+        @endif
+
+        @if ($canRecordPayment)
+            @include('services.partials._payment-modal')
         @endif
 
         <dialog
