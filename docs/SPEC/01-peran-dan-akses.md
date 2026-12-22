@@ -19,8 +19,12 @@
 ## Visibilitas
 - Semua user login dapat **melihat** daftar dan detail semua tiket (Teknisi: baca saja).
 - **Teknisi hanya boleh memutasi** tiket dengan `technician_id` = dirinya; selain itu 404 `Service tidak ditemukan atau bukan tugas Anda.`
-- Navigasi Teknisi: Dashboard, Tiket Servis, Keluar. Tanpa menu administratif.
-- Navigasi Admin Service: Dashboard, Tiket Servis, Pelanggan, Perangkat, Keluar (+ Terima Servis). Kepala Toko menambah: Manajemen User, Laporan.
+- **Navigasi** (sidebar desktop + bottom-nav mobile, sumber: `_ref/frontend/src/routes/AppLayout.tsx`):
+  - Teknisi dan Admin Service: **Dashboard**, **Tiket Servis**.
+  - Kepala Toko: sama + dropdown **Manajemen** berisi **Pengguna** (`/users`), **Laporan** (`/reports`), **Pengaturan** (`/settings`, WhatsApp — ditunda ke T16, tautan disembunyikan sampai ada).
+  - Menu profil (topbar): **Profil Saya** (`/profile`) dan **Keluar**.
+  - Halaman **Pelanggan** (`/customers`) dan **Perangkat** (`/devices`) ada sebagai rute khusus peran kantor, tetapi **tidak ada di menu utama** (diakses dari tautan di halaman lain / tombol di tiket).
+  - Rute khusus peran kantor: lihat `isOfficeOnlyRoute` di AppLayout; rute khusus Kepala Toko: `users`, `reports`, `settings`. Akses salah peran → redirect ke `/dashboard`.
 
 ## Autentikasi dan sesi
 - Login dengan **username + password** (bcrypt). Hanya user `is_active = 1`.
