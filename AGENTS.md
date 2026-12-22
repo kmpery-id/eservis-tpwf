@@ -24,3 +24,11 @@ Tugas kampus TPWF. Dikerjakan dengan pembagian peran: **Claude = orkestrator/rev
 - Semua kriteria lulus di file task terpenuhi.
 - `php artisan test` hijau, `vendor/bin/pint --test` bersih.
 - Laporan singkat ditulis di `docs/STATUS.md` pada bagian task: apa yang dibuat, file yang disentuh, perintah verifikasi + hasilnya, hal yang belum/tidak pasti.
+
+## Protokol serah-terima (WAJIB — komunikasi dua arah dengan orkestrator)
+Kamu bekerja tanpa bisa ditanya langsung. Orkestrator tidak melihat layarmu; ia dibangunkan lewat perintah berikut.
+- **Selesai:** sebagai perintah TERAKHIR, jalankan `scripts/handoff.sh done <TASK> "<ringkasan 3-6 kalimat: apa dibuat, hasil test/pint, hal tidak pasti>"`.
+- **Terblokir / butuh keputusan:** `scripts/handoff.sh blocked <TASK> "<penyebab>"` atau `scripts/handoff.sh question <TASK> "<pertanyaan + opsi A/B>"` (tulis juga di `docs/QUESTIONS.md`).
+- Setelah memanggil `handoff.sh`, **berhenti total**. Jangan melanjutkan pekerjaan, jangan memanggil handoff dua kali.
+- Revisi dari orkestrator datang sebagai pesan baru di percakapan yang sama (`--conversation`); kerjakan hanya yang diminta, lalu `handoff.sh done` lagi.
+Alur lengkap: `docs/ORCHESTRATION.md`.
