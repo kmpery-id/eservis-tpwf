@@ -54,7 +54,12 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body>
-    <div class="app-shell">
+    <div
+        class="app-shell"
+        @if (auth()->check())
+            x-data="sessionWatcher({ statusUrl: @js(route('session.status')), loginUrl: @js(route('login')) })"
+        @endif
+    >
         <aside class="sidebar">
             <div class="brand" title="{{ $businessName }}">
                 <img alt="Logo {{ $businessName }}" class="brand-mark" src="{{ asset('images/brand-mark.svg') }}">

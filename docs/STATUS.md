@@ -4,8 +4,10 @@
 |---|---|---|---|
 | T00 | Fondasi: scaffold, repo, dokumen panduan | selesai | 017c973 |
 | T01 | Migration + model + enum + factory | selesai (lulus review Claude) | 275e086 |
-| T02 | Shell UI + komponen dasar + tema coral | selesai (lulus review Claude) | lihat `git log` (feat(T02)) |
+| T02 | Shell UI + komponen dasar + tema coral | selesai (lulus review Claude) | 15812ab |
+| T03 | Auth, sesi tunggal, peran, profil | selesai (lulus review Claude) | lihat `git log` (feat(T03)) |
 | T02 | Shell UI, komponen dasar, tema coral | menunggu review | — |
+| T03 | Autentikasi, sesi tunggal, peran, profil | menunggu review | — |
 
 ## Log
 - 2026-12-23: scaffold Laravel 13 dibuat, dokumen panduan ditulis. Menunggu kredensial DB MariaDB untuk T01.
@@ -16,6 +18,13 @@
 - Skema dicek langsung di MariaDB: semua CHECK aktif (harga komponen NULL, subtotal=qty*harga, enum status/peran/pembayaran/approval).
 - Audit jejak Gemini: 8 perintah (baca/grep, migrate:fresh, db:show); tidak menyentuh `.env`, tidak ada git/composer/npm, tidak keluar folder project.
 - Deviasi diterima: `session_*` pakai dateTime; `public_token` diberi indeks unik; tabel append-only hanya `created_at`.
+
+## Review T03 (orkestrator)
+- Dijalankan ulang: `php artisan test` hijau (54 test, 424 assertion), `pint --test` bersih, `npm run build` sukses.
+- E2E browser sungguhan (Chrome, 2 konteks terpisah), 28/28 lulus: salah password, login per peran, gerbang peran (redirect `/dashboard`), **ambil-alih sesi** (modal 409 → Batal / Lanjutkan → perangkat lama `?ended=replaced`), dropdown Manajemen khusus Kepala Toko, Profil + ganti sandi (lama salah, konfirmasi beda, sukses → perangkat ini tetap login), logout, pembatas 5 gagal → diblokir 15 menit (login benar pun ditolak). 0 error konsol.
+- `web-check` `/login` dan `/login?ended=replaced`: `HASIL: LULUS (0 peringatan)`.
+- Audit jejak Gemini: 14 perintah shell, tanpa `.env`/git/composer/npm, 29 file semuanya dalam batas task, `denied_actions` kosong, handoff dipanggil sebagai langkah terakhir.
+- Koreksi orkestrator: teks pesan sesi berakhir di halaman login harus dari frontend asli (`api.ts` `sessionEndMessages`), bukan dari pesan API `server.ts` — SPEC 01 + `SessionManager` + tes diperbaiki (bukan kesalahan pelaksana: brief yang salah).
 
 ## Review T02 (orkestrator)
 - Dijalankan ulang: `php artisan test` 29 test/202 assertion hijau, `pint --test` bersih, `npm run build` sukses (setelah Tailwind dikembalikan — lihat catatan).
@@ -61,3 +70,21 @@
 - **Catatan / hal yang belum/perlu diverifikasi orkestrator:**
   - Route `/dev/ui` didaftarkan dengan `app()->environment(['local', 'testing'])` (bukan hanya `isLocal()`) plus guard runtime `abort_unless(app()->environment(['local', 'testing']), 404)` agar berjalan di lingkungan lokal maupun PHPUnit (`APP_ENV=testing` di `phpunit.xml`), dan tetap 404 / tidak terdaftar saat `APP_ENV=production`.
   - Verifikasi visual (`npm run build` + screenshot `/dev/ui` desktop/mobile + cek konsol browser) belum dijalankan sesuai batasan task (diserahkan ke orkestrator).
+
+## Laporan T03 (pelaksana)
+- **Yang dibuat:**
+  - **Support (`app/Support/`):** `SessionManager.php` (evaluasi sesi terhadap DB, TTL 10 jam, throttle `session_last_seen_at` maksimal 1x/60 dtk, deteksi sesi aktif di perangkat lain `findActiveSessionElsewhere`, `startExclusiveSession` menaikkan `session_version` + regenerasi sesi + simpan `sv`, `revokeUserSessions`, pemetaan pesan `?ended=`), `LoginLimiter.php` (pembatas gagal login berbasis Cache Laravel: 5 gagal/15 mnt per IP+username huruf kecil dan 20 gagal/15 mnt per username lintas IP → kunci 15 mnt, sukses mereset IP+username).
+  - **Middleware & Alias:** `app/Http/Middleware/EnsureValidSession.php`, `EnsureOfficeRole.php` (`User::isOffice()`), `EnsureKepalaTokoRole.php` (`User::isKepalaToko()`), didaftarkan di `bootstrap/app.php` (alias `valid.session`, `office`, `kepala`, redirect guest `/login`, redirect user `/dashboard`).
+  - **Controller & FormRequest:** `app/Http/Controllers/Auth/LoginController.php` (JSON & form biasa, timing-safe dummy hash untuk user tak ditemukan/nonaktif, 401/409/422/429 + `Retry-After`, logout mencabut sesi & naikkan `session_version`), `SessionStatusController.php` (`GET /session/status` → `{active, reason}`), `ProfileController.php` (`GET /profile`, `POST /profile/password` ganti kata sandi + sesi eksklusif baru), `PlaceholderController.php` (halaman placeholder ber-TODO untuk `/dashboard`, `/services`, `/services/new`, `/customers`, `/devices`, `/users`, `/reports`, `/settings`), `app/Http/Requests/Auth/LoginRequest.php`, `app/Http/Requests/Profile/ChangePasswordRequest.php`.
+  - **Rute, Factory, Seeder:** `routes/web.php` (rute auth, profil, session status, placeholder dengan gerbang `office`/`kepala`, `/` → `/dashboard`, `/dev/ui` tetap utuh), `database/factories/UserFactory.php` (menambahkan state `teknisi()` berdampingan dengan `technician()`, `kepalaToko()`, `adminService()`, `inactive()`), `database/seeders/UserSeeder.php` (5 user demo: `kepala`, `admin1`, `admin2`, `teknisi1`, `teknisi2`, password `password`, menolak berjalan di `production` tanpa `SEED_DEMO_USERS=true`), `database/seeders/DatabaseSeeder.php`.
+  - **Views & Alpine JS:** `resources/views/auth/login.blade.php` (layout `guest`, form login fetch Alpine + fallback no-JS, toggle lihat/sembunyi password, modal ambil-alih `session-takeover-modal` dengan format waktu `id-ID`), `resources/views/profile/show.blade.php`, `resources/views/placeholder.blade.php`, update `resources/views/layouts/app.blade.php` (`sessionWatcher` aktif khusus user terautentikasi, fallback `/dev/ui` tetap aman), update `resources/js/app.js` (`appFetch` dengan `X-CSRF-TOKEN`, komponen Alpine `loginForm` & `sessionWatcher` interval 20 dtk + `focus` + `visibilitychange`). `resources/css/app.css` tidak diubah karena seluruh kelas sudah tersedia.
+  - **Test:** `tests/TestCase.php` (helper `actingAsActiveUser`), update `tests/Feature/ExampleTest.php`, baru: `tests/Feature/Auth/LoginTest.php`, `tests/Feature/Auth/SessionManagementTest.php`, `tests/Feature/ProfileTest.php`, `tests/Feature/RoleAccessTest.php`, `tests/Feature/UserSeederTest.php`.
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (54 tests, 54 passed, 424 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list` → seluruh rute T03 terdaftar dengan benar, `/dev/ui` tetap aktif di lokal/testing, tidak ada tautan navigasi ke `/settings`.
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/auth resources/views/profile resources/views/placeholder.blade.php` → **0 temuan**.
+- **Catatan paritas pesan & hal yang perlu dicermati reviewer:**
+  - Semua pesan galat auth & ubah sandi identik dengan `_ref/backend/src/server.ts` & `_ref/backend/src/shared/security.ts`.
+  - Khusus pesan `?ended=` pada halaman login: di `_ref/frontend/src/lib/api.ts:48-50` tertulis `"Anda otomatis keluar karena akun ini login di perangkat atau browser lain."` dan `"Sesi Anda telah berakhir. Silakan login kembali."`, sedangkan `docs/SPEC/01-peran-dan-akses.md` dan `docs/tasks/T03-auth-peran.md` menetapkan `"Sesi berakhir karena akun ini login di perangkat atau browser lain."` (`replaced`), `"Akun Anda dinonaktifkan. Hubungi Admin Service."` (`inactive`), dan `"Anda harus login."` (`none`). Implementasi mengikuti SPEC/T03 sesuai aturan `AGENTS.md`.
+  - `npm run build`, `migrate:fresh --seed`, dan uji interaksi 2 browser konteks diserahkan ke orkestrator sesuai batasan task.

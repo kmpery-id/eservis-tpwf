@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Middleware\EnsureKepalaTokoRole;
+use App\Http\Middleware\EnsureOfficeRole;
+use App\Http\Middleware\EnsureValidSession;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -12,7 +15,14 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->redirectGuestsTo('/login');
+        $middleware->redirectUsersTo('/dashboard');
+
+        $middleware->alias([
+            'valid.session' => EnsureValidSession::class,
+            'office' => EnsureOfficeRole::class,
+            'kepala' => EnsureKepalaTokoRole::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

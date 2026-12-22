@@ -57,6 +57,11 @@ class UserFactory extends Factory
         ]);
     }
 
+    public function teknisi(): static
+    {
+        return $this->technician();
+    }
+
     public function inactive(): static
     {
         return $this->state(fn () => [

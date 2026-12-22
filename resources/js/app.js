@@ -19,6 +19,60 @@ function syncModalScrollLock() {
     document.documentElement.classList.toggle('modal-open', hasOpenModal);
 }
 
+function csrfToken() {
+    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+}
+
+function appFetch(url, options = {}) {
+    const headers = {
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-CSRF-TOKEN': csrfToken(),
+        ...(options.headers || {}),
+    };
+
+    return fetch(url, {
+        credentials: 'same-origin',
+        ...options,
+        headers,
+    });
+}
+
+function formatLastSeen(iso) {
+    if (!iso) {
+        return '';
+    }
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) {
+        return '';
+    }
+
+    return date.toLocaleString('id-ID', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+    });
+}
+
+function extractErrorMessage(data, fallback = 'Permintaan gagal.') {
+    if (data && typeof data === 'object') {
+        if (typeof data.error === 'string' && data.error.trim() !== '') {
+            return data.error;
+        }
+        if (data.errors && typeof data.errors === 'object') {
+            for (const list of Object.values(data.errors)) {
+                if (Array.isArray(list) && typeof list[0] === 'string' && list[0].trim() !== '') {
+                    return list[0];
+                }
+            }
+        }
+        if (typeof data.message === 'string' && data.message.trim() !== '') {
+            return data.message;
+        }
+    }
+
+    return fallback;
+}
+
 Alpine.store('confirm', {
     open: false,
     title: '',
@@ -471,5 +525,204 @@ Alpine.data('starRatingInput', (initial = 0) => ({
     },
 }));
 
+Alpine.data('loginForm', ({
+    action = '/login',
+    initialUsername = '',
+    initialError = '',
+    sessionNotice = '',
+} = {}) => ({
+    action,
+    username: initialUsername,
+    password: '',
+    showPassword: false,
+    error: initialError,
+    sessionNotice,
+    loading: false,
+    activeElsewhere: null,
+
+    get lastSeenText() {
+        return this.activeElsewhere ? formatLastSeen(this.activeElsewhere.lastSeenAt) : '';
+    },
+
+    submit() {
+        this.login(false);
+    },
+
+    async login(force = false) {
+        if (this.loading) {
+            return;
+        }
+
+        this.error = '';
+        this.loading = true;
+
+        try {
+            const response = await appFetch(this.action, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    username: this.username,
+                    password: this.password,
+                    force: Boolean(force),
+                }),
+            });
+
+            let data = null;
+            try {
+                data = await response.json();
+            } catch {
+                data = null;
+            }
+
+            if (response.ok) {
+                this._closeTakeoverModal();
+                this.activeElsewhere = null;
+                window.location.assign(data?.redirect || '/dashboard');
+                return;
+            }
+
+            if (
+                !force &&
+                response.status === 409 &&
+                data?.code === 'SESSION_ACTIVE_ELSEWHERE'
+            ) {
+                this.activeElsewhere = {
+                    lastSeenAt: String(data.lastSeenAt || ''),
+                };
+                this._openTakeoverModal();
+                this.loading = false;
+                return;
+            }
+
+            this._closeTakeoverModal();
+            this.activeElsewhere = null;
+
+            const fallback =
+                response.status === 419
+                    ? 'Sesi halaman telah kedaluwarsa. Muat ulang halaman lalu coba lagi.'
+                    : 'Login gagal.';
+            this._resetPasswordField(extractErrorMessage(data, fallback));
+        } catch {
+            this._closeTakeoverModal();
+            this.activeElsewhere = null;
+            this._resetPasswordField('Tidak dapat terhubung ke server.');
+        }
+
+        this.loading = false;
+    },
+
+    cancelTakeover() {
+        if (this.loading) {
+            return;
+        }
+
+        this._closeTakeoverModal();
+        this.activeElsewhere = null;
+        this.password = '';
+        this.showPassword = false;
+        requestAnimationFrame(() => this.$refs.passwordInput?.focus());
+    },
+
+    _resetPasswordField(message) {
+        this.error = message;
+        this.password = '';
+        this.showPassword = false;
+        requestAnimationFrame(() => this.$refs.passwordInput?.focus());
+    },
+
+    _openTakeoverModal() {
+        const dialog = this.$refs.takeoverDialog;
+        if (!dialog) {
+            return;
+        }
+
+        if (!dialog.open) {
+            try {
+                dialog.showModal();
+            } catch {
+                dialog.setAttribute('open', '');
+            }
+        }
+
+        syncModalScrollLock();
+
+        requestAnimationFrame(() => {
+            const initial = dialog.querySelector('[data-autofocus]');
+            (initial || dialog).focus({ preventScroll: true });
+        });
+    },
+
+    _closeTakeoverModal() {
+        const dialog = this.$refs.takeoverDialog;
+        if (dialog && dialog.open) {
+            dialog.close();
+        }
+
+        syncModalScrollLock();
+    },
+}));
+
+Alpine.data('sessionWatcher', ({
+    statusUrl = '/session/status',
+    loginUrl = '/login',
+} = {}) => ({
+    statusUrl,
+    loginUrl,
+    _ended: false,
+    _timer: null,
+    _onFocus: null,
+    _onVisibility: null,
+
+    init() {
+        this._onFocus = () => this.check();
+        this._onVisibility = () => this.check();
+
+        window.addEventListener('focus', this._onFocus);
+        document.addEventListener('visibilitychange', this._onVisibility);
+        this._timer = window.setInterval(() => this.check(), 20_000);
+    },
+
+    destroy() {
+        if (this._onFocus) {
+            window.removeEventListener('focus', this._onFocus);
+        }
+        if (this._onVisibility) {
+            document.removeEventListener('visibilitychange', this._onVisibility);
+        }
+        if (this._timer !== null) {
+            window.clearInterval(this._timer);
+        }
+    },
+
+    async check() {
+        if (this._ended || document.visibilityState === 'hidden') {
+            return;
+        }
+
+        try {
+            const response = await appFetch(this.statusUrl, {
+                method: 'GET',
+                cache: 'no-store',
+            });
+
+            if (!response.ok) {
+                return;
+            }
+
+            const data = await response.json();
+            if (data && data.active === false) {
+                this._ended = true;
+                const reason = encodeURIComponent(data.reason || 'none');
+                window.location.assign(`${this.loginUrl}?ended=${reason}`);
+            }
+        } catch {
+            // Abaikan galat jaringan sementara saat polling.
+        }
+    },
+}));
+
+window.appFetch = appFetch;
 window.Alpine = Alpine;
 Alpine.start();

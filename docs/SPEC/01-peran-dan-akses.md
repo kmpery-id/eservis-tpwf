@@ -30,7 +30,7 @@
 - Login dengan **username + password** (bcrypt). Hanya user `is_active = 1`.
 - Salah kredensial → `Username atau password salah.` Pembatas percobaan: gagal beruntun mengunci 15 menit (per klien dan per username). Batas maksimal: lihat `_ref/backend/src/shared/security.ts`.
 - **Satu sesi aktif per akun.** Login baru mengakhiri sesi lama (naikkan `users.session_version`). Bila akun aktif di tempat lain, login pertama menampilkan konfirmasi `Akun ini sedang login di perangkat atau browser lain.` (+ waktu terakhir terlihat); jika user setuju (force) sesi lama diambil alih.
-- Sesi lama yang diakhiri melihat pesan: `Sesi berakhir karena akun ini login di perangkat atau browser lain.` Akun dinonaktifkan: `Akun Anda dinonaktifkan. Hubungi Admin Service.`
+- Pesan di halaman login saat sesi berakhir (sumber: `_ref/frontend/src/lib/api.ts` `sessionEndMessages`, yang dilihat pengguna): digantikan login lain → `Anda otomatis keluar karena akun ini login di perangkat atau browser lain.`; dinonaktifkan → `Akun Anda dinonaktifkan. Hubungi Admin Service.`; kedaluwarsa/tidak login → `Sesi Anda telah berakhir. Silakan login kembali.` (Pesan server di `server.ts` hanya untuk API, tidak ditampilkan ke pengguna.)
 - TTL sesi: **10 jam** sejak login/aktivitas (lihat `_ref/backend/src/shared/auth/session.ts`).
 - Ganti password sendiri tersedia. Reset password user oleh Kepala Toko mengeluarkan user itu dari semua perangkat (naikkan `session_version`).
 - Hapus user = **nonaktifkan** (`is_active = 0`), bukan hapus baris. Tidak boleh menonaktifkan/mengubah role akun sendiri, dan tidak boleh membuat Kepala Toko aktif jadi nol. Username unik (409 `Username sudah digunakan.`).

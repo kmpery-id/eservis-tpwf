@@ -1,6 +1,10 @@
 <?php
 
 use App\Enums\Role;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\SessionStatusController;
+use App\Http\Controllers\PlaceholderController;
+use App\Http\Controllers\ProfileController;
 use App\Models\User;
 use App\Support\Icons;
 use App\Support\StatusLabel;
@@ -8,8 +12,35 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
+Route::redirect('/', '/dashboard');
+
+Route::get('/session/status', [SessionStatusController::class, 'show'])->name('session.status');
+
+Route::middleware('guest')->group(function (): void {
+    Route::get('/login', [LoginController::class, 'create'])->name('login');
+    Route::post('/login', [LoginController::class, 'store'])->name('login.store');
+});
+
+Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
+
+Route::middleware(['auth', 'valid.session'])->group(function (): void {
+    Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
+    Route::post('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password.update');
+
+    Route::get('/dashboard', [PlaceholderController::class, 'dashboard'])->name('dashboard'); // TODO(T13)
+    Route::get('/services', [PlaceholderController::class, 'services'])->name('services.index'); // TODO(T07)
+
+    Route::middleware('office')->group(function (): void {
+        Route::get('/services/new', [PlaceholderController::class, 'serviceCreate'])->name('services.create'); // TODO(T06)
+        Route::get('/customers', [PlaceholderController::class, 'customers'])->name('customers.index'); // TODO(T05)
+        Route::get('/devices', [PlaceholderController::class, 'devices'])->name('devices.index'); // TODO(T05)
+    });
+
+    Route::middleware('kepala')->group(function (): void {
+        Route::get('/users', [PlaceholderController::class, 'users'])->name('users.index'); // TODO(T04)
+        Route::get('/reports', [PlaceholderController::class, 'reports'])->name('reports.index'); // TODO(T14)
+        Route::get('/settings', [PlaceholderController::class, 'settings'])->name('settings.index'); // TODO(T16)
+    });
 });
 
 if (app()->environment(['local', 'testing'])) {
