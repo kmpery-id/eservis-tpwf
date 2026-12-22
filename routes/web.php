@@ -5,8 +5,10 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\SessionStatusController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeviceController;
+use App\Http\Controllers\PhotoController;
 use App\Http\Controllers\PlaceholderController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\UserController;
 use App\Models\User;
 use App\Support\Icons;
@@ -16,6 +18,8 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
+
+Route::get('/foto/{token}', [PhotoController::class, 'show'])->name('photos.show');
 
 Route::get('/session/status', [SessionStatusController::class, 'show'])->name('session.status');
 
@@ -34,7 +38,9 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
     Route::get('/services', [PlaceholderController::class, 'services'])->name('services.index'); // TODO(T07)
 
     Route::middleware('office')->group(function (): void {
-        Route::get('/services/new', [PlaceholderController::class, 'serviceCreate'])->name('services.create'); // TODO(T06)
+        Route::get('/services/new', [ServiceController::class, 'create'])->name('services.create');
+        Route::post('/services', [ServiceController::class, 'store'])->name('services.store');
+        Route::get('/services/{service}', [ServiceController::class, 'show'])->whereNumber('service')->name('services.show'); // TODO(T07)
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
         Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');

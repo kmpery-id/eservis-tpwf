@@ -6979,3 +6979,14 @@ button.table-link {
   border: 0;
   background: transparent;
 }
+
+/* === T06 tambahan === */
+select[aria-invalid="true"] {
+  border-color: #d45a5a;
+  box-shadow: 0 0 0 2px rgba(180, 35, 24, 0.08);
+}
+
+.intake-grid label.photo-upload-trigger {
+  gap: 10px;
+  font-weight: 400;
+}

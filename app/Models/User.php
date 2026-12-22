@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Role;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -53,6 +54,18 @@ class User extends Authenticatable
             'session_expires_at' => 'datetime',
             'session_last_seen_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    public function scopeActiveTechnicians(Builder $query): Builder
+    {
+        return $query
+            ->where('role', Role::TEKNISI)
+            ->where('is_active', true)
+            ->orderBy('name');
     }
 
     public function isOffice(): bool

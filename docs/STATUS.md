@@ -7,7 +7,8 @@
 | T02 | Shell UI + komponen dasar + tema coral | selesai (lulus review Claude) | 15812ab |
 | T03 | Auth, sesi tunggal, peran, profil | selesai (lulus review Claude) | a124396 |
 | T04 | Manajemen Pengguna (Kepala Toko) | selesai (lulus review Claude) | 0381d38 |
-| T05 | Pelanggan + Perangkat (+ Phone, Format) | selesai (lulus review Claude) | lihat `git log` (feat(T05)) |
+| T05 | Pelanggan + Perangkat (+ Phone, Format) | selesai (lulus review Claude) | 85eef47 |
+| T06 | Intake servis + foto kondisi awal | selesai (lulus review Claude) | lihat `git log` (feat(T06)) |
 | T02 | Shell UI, komponen dasar, tema coral | menunggu review | — |
 | T03 | Autentikasi, sesi tunggal, peran, profil | menunggu review | — |
 | T04 | Manajemen Pengguna (khusus Kepala Toko) | menunggu review | — |
@@ -21,6 +22,14 @@
 - Skema dicek langsung di MariaDB: semua CHECK aktif (harga komponen NULL, subtotal=qty*harga, enum status/peran/pembayaran/approval).
 - Audit jejak Gemini: 8 perintah (baca/grep, migrate:fresh, db:show); tidak menyentuh `.env`, tidak ada git/composer/npm, tidak keluar folder project.
 - Deviasi diterima: `session_*` pakai dateTime; `public_token` diberi indeks unik; tabel append-only hanya `created_at`.
+
+## Review T06 (orkestrator)
+- Dijalankan ulang: `php artisan test` hijau (108 test, 985 assertion), `pint --test` bersih, `npm run build` sukses.
+- E2E browser dengan unggah foto sungguhan (DB test terpisah): semua pesan validasi sisi klien persis aslinya (11 pesan), tidak ada request terkirim saat validasi gagal, uploader (hitung n/5, pratinjau, hapus, tanpa duplikat), klik ganda hanya membuat 1 tiket, kode `SRV-2026-0001/0002`, token publik 18 alfanumerik, riwayat MASUK, aktivitas INTAKE + foto, berkas bernama UUID di disk privat, `/foto/{token}` 200 image/png (+`Cache-Control: private`), token palsu 404, `/storage/...` 403, pelanggan lama dipakai ulang (alamat diperbarui) + perangkat selalu baru, Claim Garansi (teknisi nonaktif + hint, status CLAIM_GARANSI, 2 riwayat), daftar teknisi hanya TEKNISI aktif, gerbang peran.
+- Tanpa JavaScript (fallback form biasa), 9/9: login, server menolak file palsu (isi bukan gambar), foto >5 MB, tanpa foto, 6 foto; `old()` mempertahankan isian; tidak ada berkas yatim; tiket valid berhasil.
+- Catatan perilaku (sama dengan aplikasi asli): pengecekan sisi klien hanya melihat tipe/ukuran file; isi file diperiksa server.
+- `web-check` terautentikasi: admin1/kepala (`/dashboard`, `/services/new`, `/services/{id}`, `/customers`, `/devices`) dan teknisi1 — `HASIL: LULUS (0 peringatan)` (satu GAGAL sementara adalah artefak pembersihan berkas oleh skrip tes saya sendiri, terbukti hilang saat berkas ada).
+- Audit Gemini: 16 perintah shell, tanpa pelanggan, 19 file dalam batas task, `denied_actions` kosong, handoff langkah terakhir.
 
 ## Review T05 (orkestrator)
 - Dijalankan ulang: `php artisan test` hijau (87 test, 767 assertion), `pint --test` bersih, `npm run build` sukses.
@@ -141,3 +150,20 @@
   - Tautan kode servis di tabel Histori Service memakai `url('/services/' . $service->id)` bertanda `TODO(T07)` karena rute detail servis baru dibuat di T07.
   - Petunjuk duplikat nomor HP pada form pelanggan (Alpine `customerForm`) mengecek 8 digit terakhir setelah minimal 8 digit diketik terhadap `phone` maupun `normalized_phone` pelanggan lain di halaman aktif, agar tidak memunculkan peringatan palsu saat baru mengetik awalan `08`.
   - `npm run build` dan verifikasi visual/interaksi browser diserahkan ke orkestrator sesuai batasan task.
+
+## Laporan T06 (pelaksana)
+- **Yang dibuat:**
+  - **Support & Domain Services:** `app/Support/PublicToken.php` (`generate(18)` alfanumerik aman via `random_int` + `generatePhotoToken()` 48 hex), `app/Services/ServiceCodeGenerator.php` (`service_counters` + `lockForUpdate`, format `SRV-<tahun>-<0001>`, reset per tahun), `app/Services/PhotoStorage.php` (simpan di disk privat `local` direktori `service-photos` dengan nama `uuid.ext`, validasi mime JPG/PNG/WebP, ukuran >0 s/d 5 MB, cleanup otomatis bila gagal, streaming respons dengan `Cache-Control: private, max-age=3600`), `app/Services/ServiceIntakeService.php` (satu transaksi DB + cleanup file bila rollback: cari/pakai ulang pelanggan berdasarkan `normalized_phone` + update alamat bila diisi, selalu buat perangkat baru, `estimated_cost = 0`, `wa_notify = true`, validasi teknisi aktif, aturan Claim Garansi termasuk status `CLAIM_GARANSI` + teknisi null + tolak DP + 2 riwayat status, dukungan DP backend -> `payments` tipe `DP`, riwayat `MASUK`, aktivitas `INTAKE` + foto).
+  - **Model, FormRequest, Controller, Rute:** scope `activeTechnicians()` pada `app/Models/User.php`, `app/Http/Requests/Services/StoreServiceIntakeRequest.php` (validasi nested `customer.*`, `device.*`, `service.*`, `photos` dengan pesan Bahasa Indonesia persis asli), `app/Http/Controllers/ServiceController.php` (`create`, `store`, `show` sementara bertanda `TODO(T07)`), `app/Http/Controllers/PhotoController.php` (`GET /foto/{token}` publik, 404 bila token/file tak ada), update `routes/web.php` (mengganti placeholder `/services/new`, menambah `POST /services`, `GET /services/{service}`, dan rute publik `GET /foto/{token}`).
+  - **Tampilan, Alpine, & CSS:** `resources/views/services/create.blade.php` (Breadcrumbs `Dashboard › Tiket Servis › Buat Baru`), partial reusable `resources/views/services/_intake-form.blade.php` (3 seksi: Informasi Pelanggan, Informasi Perangkat, Detail Servis; uploader foto dengan pratinjau/hapus/hitungan `n/5`, dukungan `<label>` agar jalan tanpa JS + `DataTransfer` sinkronisasi dengan JS; mode Claim Garansi menonaktifkan pilih teknisi + hint `Dikerjakan service center resmi`; pesan validasi per-kolom `.field-error` + `old()`), halaman detail sementara `resources/views/services/show.blade.php` (`TODO(T07)`), komponen Alpine `intakeForm` di `resources/js/app.js`, serta tambahan append-only (+11 baris, 0 hapus) di `resources/css/app.css`.
+  - **Test:** `tests/Unit/ServiceCodeGeneratorTest.php`, `tests/Unit/PublicTokenTest.php`, `tests/Unit/PhotoStorageTest.php`, dan `tests/Feature/ServiceIntakeTest.php` (10 skenario lengkap termasuk pelanggan lama/baru, perangkat selalu baru, teknisi valid/invalid/nonaktif, Claim Garansi, DP, `estimated_cost = 0`, validasi & `old()`, rollback DB + hapus file, akses peran, endpoint publik `/foto/{token}`, proteksi disk privat, dan token publik unik 18 karakter).
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (108 tests, 108 passed, 985 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `git diff --stat resources/css/app.css` → **LULUS** (+11 insertions, 0 deletions, murni append-only).
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/services` → **0 temuan**.
+  - `php artisan route:list` → rute `/services/new`, `POST /services`, `/services/{service}`, dan `/foto/{token}` terdaftar sesuai aturan akses.
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - `resources/css/app.css` memakai `#d45a5a` dan `rgba(180, 35, 24, 0.08)` pada blok append-only `select[aria-invalid="true"]` agar seragam dengan `input[aria-invalid="true"]` di baris 2828 tema asli.
+  - Pada validasi foto kosong: validasi sisi klien (Alpine) menampilkan pesan TSX `Minimal satu foto kondisi awal wajib diunggah.`, sedangkan validasi server (`StoreServiceIntakeRequest` & `ServiceIntakeService`) memakai pesan backend `Minimal satu foto wajib diunggah.` sesuai kedua butir di brief T06.
+  - `npm run build` dan uji interaksi browser diserahkan ke orkestrator sesuai batasan task.

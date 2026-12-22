@@ -859,6 +859,231 @@ Alpine.data('customerForm', ({
     },
 }));
 
+Alpine.data('intakeForm', ({
+    claimServiceType = 'Claim Garansi',
+    customerPhone = '',
+    customerName = '',
+    customerAddress = '',
+    deviceType = '',
+    brand = '',
+    model = '',
+    serialNumber = '',
+    warranty = '',
+    accessories = '',
+    complaint = '',
+    serviceType = '',
+    technicianId = '',
+    estimatedCompletion = '',
+    initialErrors = {},
+    initialSubmitError = '',
+} = {}) => ({
+    claimServiceType,
+    customerPhone: String(customerPhone || ''),
+    customerName: String(customerName || ''),
+    customerAddress: String(customerAddress || ''),
+    deviceType: String(deviceType || ''),
+    brand: String(brand || ''),
+    model: String(model || ''),
+    serialNumber: String(serialNumber || ''),
+    warranty: String(warranty || ''),
+    accessories: String(accessories || ''),
+    complaint: String(complaint || ''),
+    serviceType: String(serviceType || ''),
+    technicianId: String(technicianId || ''),
+    estimatedCompletion: String(estimatedCompletion || ''),
+    photos: [],
+    photoMessage: '',
+    fieldErrors:
+        initialErrors && typeof initialErrors === 'object' ? { ...initialErrors } : {},
+    submitError: String(initialSubmitError || ''),
+    saving: false,
+
+    get isClaim() {
+        return this.serviceType === this.claimServiceType;
+    },
+
+    destroy() {
+        for (const item of this.photos) {
+            if (item.url) {
+                URL.revokeObjectURL(item.url);
+            }
+        }
+    },
+
+    clearFieldError(field) {
+        if (this.fieldErrors[field]) {
+            const next = { ...this.fieldErrors };
+            delete next[field];
+            this.fieldErrors = next;
+        }
+        this.submitError = '';
+    },
+
+    onServiceTypeChange() {
+        this.clearFieldError('serviceType');
+        if (this.isClaim) {
+            this.technicianId = '';
+            this.clearFieldError('technicianId');
+        }
+    },
+
+    _fileKey(file) {
+        return `${file.name}-${file.size}-${file.lastModified}`;
+    },
+
+    addFiles(incoming) {
+        this.photoMessage = '';
+        this.clearFieldError('photos');
+
+        const accepted = ['image/jpeg', 'image/png', 'image/webp'];
+        const maxBytes = 5 * 1024 * 1024;
+        const maxFiles = 5;
+
+        const valid = incoming.filter(
+            (file) => accepted.includes(file.type) && file.size > 0 && file.size <= maxBytes,
+        );
+
+        if (valid.length !== incoming.length) {
+            this.photoMessage =
+                'Sebagian file dilewati. Gunakan JPG, PNG, atau WebP maksimal 5 MB.';
+        }
+
+        const merged = [...this.photos];
+        for (const file of valid) {
+            const key = this._fileKey(file);
+            if (!merged.some((current) => current.key === key)) {
+                merged.push({
+                    key,
+                    file,
+                    url: URL.createObjectURL(file),
+                });
+            }
+        }
+
+        if (merged.length > maxFiles) {
+            this.photoMessage = `Maksimal ${maxFiles} foto. Foto selebihnya tidak ditambahkan.`;
+            for (const extra of merged.slice(maxFiles)) {
+                if (extra.url) {
+                    URL.revokeObjectURL(extra.url);
+                }
+            }
+        }
+
+        this.photos = merged.slice(0, maxFiles);
+        this.syncPhotoInput();
+    },
+
+    handlePhotoInput(event) {
+        const incoming = Array.from(event.target?.files || []);
+        if (incoming.length > 0) {
+            this.addFiles(incoming);
+        } else {
+            this.syncPhotoInput();
+        }
+    },
+
+    handleDrop(event) {
+        const incoming = Array.from(event.dataTransfer?.files || []);
+        if (incoming.length > 0) {
+            this.addFiles(incoming);
+        }
+    },
+
+    removePhoto(targetKey) {
+        const removed = this.photos.find((item) => item.key === targetKey);
+        if (removed?.url) {
+            URL.revokeObjectURL(removed.url);
+        }
+        this.photos = this.photos.filter((item) => item.key !== targetKey);
+        this.photoMessage = '';
+        this.clearFieldError('photos');
+        this.syncPhotoInput();
+    },
+
+    syncPhotoInput() {
+        const input = this.$refs.photoInput;
+        if (!input || typeof DataTransfer === 'undefined') {
+            return;
+        }
+
+        const dt = new DataTransfer();
+        for (const item of this.photos) {
+            dt.items.add(item.file);
+        }
+        input.files = dt.files;
+    },
+
+    validateForm() {
+        const errors = {};
+        if (!this.customerPhone.trim()) {
+            errors.customerPhone = 'Nomor telepon pelanggan wajib diisi.';
+        }
+        if (!this.customerName.trim()) {
+            errors.customerName = 'Nama pelanggan wajib diisi.';
+        }
+        if (!this.deviceType) {
+            errors.deviceType = 'Pilih jenis perangkat.';
+        }
+        if (!this.brand.trim()) {
+            errors.brand = 'Merk perangkat wajib diisi.';
+        }
+        if (!this.model.trim()) {
+            errors.model = 'Model perangkat wajib diisi.';
+        }
+        if (!this.serialNumber.trim()) {
+            errors.serialNumber = 'Serial number wajib diisi.';
+        }
+        if (!this.warranty.trim()) {
+            errors.warranty = 'Informasi masa garansi wajib diisi.';
+        }
+        if (!this.accessories.trim()) {
+            errors.accessories = 'Kelengkapan perangkat wajib diisi.';
+        }
+        if (!this.complaint.trim()) {
+            errors.complaint = 'Deskripsi masalah wajib diisi.';
+        }
+        if (!this.serviceType) {
+            errors.serviceType = 'Pilih jenis servis.';
+        }
+
+        if (!this.photos.length) {
+            errors.photos = 'Minimal satu foto kondisi awal wajib diunggah.';
+        } else if (this.photos.length > 5) {
+            errors.photos = 'Maksimal lima foto kondisi awal.';
+        } else if (
+            this.photos.some(
+                ({ file }) =>
+                    !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+                    file.size <= 0 ||
+                    file.size > 5 * 1024 * 1024,
+            )
+        ) {
+            errors.photos = 'Gunakan JPG, PNG, atau WebP maksimal 5 MB per foto.';
+        }
+
+        return errors;
+    },
+
+    handleSubmit(event) {
+        if (this.saving) {
+            event.preventDefault();
+            return;
+        }
+
+        this.submitError = '';
+        const errors = this.validateForm();
+        this.fieldErrors = errors;
+
+        if (Object.keys(errors).length > 0) {
+            event.preventDefault();
+            return;
+        }
+
+        this.syncPhotoInput();
+        this.saving = true;
+    },
+}));
+
 window.appFetch = appFetch;
 window.Alpine = Alpine;
 Alpine.start();
