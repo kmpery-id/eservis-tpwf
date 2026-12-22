@@ -267,65 +267,12 @@
             >
                 <span class="intake-field-label">Foto Kondisi Awal *</span>
 
-                <div class="photo-uploader">
-                    <div
-                        class="photo-upload-compact"
-                        @dragover.prevent
-                        @drop.prevent="handleDrop($event)"
-                    >
-                        <label class="photo-upload-trigger" for="{{ $idPrefix }}-picker">
-                            <span class="photo-upload-trigger-icon">
-                                <x-icon name="ImagePlus" :size="18" />
-                            </span>
-                            <span class="photo-upload-trigger-copy">
-                                <strong>Pilih foto</strong>
-                                <small>Klik untuk memilih dari kamera, galeri, atau file</small>
-                            </span>
-                            <span class="photo-upload-count" x-text="`${photos.length}/5`">0/5</span>
-                        </label>
-                        <input
-                            x-ref="photoInput"
-                            id="{{ $idPrefix }}-picker"
-                            name="photos[]"
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            multiple
-                            class="visually-hidden-file"
-                            @change="handlePhotoInput($event)"
-                        >
-                    </div>
-
-                    <div class="photo-uploader-meta">
-                        <span>Gunakan JPG, PNG, atau WebP maksimal 5 MB per foto.</span>
-                    </div>
-
-                    <p
-                        class="photo-uploader-message"
-                        x-cloak
-                        x-show="photoMessage !== ''"
-                        x-text="photoMessage"
-                    ></p>
-
-                    <div
-                        class="photo-preview-grid photo-preview-grid-compact"
-                        x-cloak
-                        x-show="photos.length > 0"
-                    >
-                        <template x-for="(item, index) in photos" :key="item.key">
-                            <figure class="photo-preview-card">
-                                <img :src="item.url" :alt="`Preview Pilih foto ${index + 1}`">
-                                <figcaption x-text="item.file.name"></figcaption>
-                                <button
-                                    type="button"
-                                    :aria-label="`Hapus ${item.file.name}`"
-                                    @click="removePhoto(item.key)"
-                                >
-                                    <x-icon name="X" :size="14" />
-                                </button>
-                            </figure>
-                        </template>
-                    </div>
-                </div>
+                <x-photo-uploader
+                    :id-prefix="$idPrefix"
+                    label="Pilih foto"
+                    meta-text="Gunakan JPG, PNG, atau WebP maksimal 5 MB per foto."
+                    @photos-changed="onPhotosChanged($event.detail.files)"
+                />
 
                 <span
                     class="field-error"

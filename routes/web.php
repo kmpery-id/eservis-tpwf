@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Role;
+use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\SessionStatusController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PhotoController;
 use App\Http\Controllers\PlaceholderController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ProgressController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\UserController;
 use App\Models\User;
@@ -53,6 +55,12 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
     Route::post('/diagnoses/{diagnosis}/submit', [DiagnosisController::class, 'submit'])
         ->whereNumber('diagnosis')
         ->name('diagnoses.submit');
+    Route::post('/services/{service}/activities', [ActivityController::class, 'store'])
+        ->whereNumber('service')
+        ->name('services.activities.store');
+    Route::post('/services/{service}/status', [ProgressController::class, 'updateStatus'])
+        ->whereNumber('service')
+        ->name('services.status.update');
 
     Route::middleware('office')->group(function (): void {
         Route::get('/services/new', [ServiceController::class, 'create'])->name('services.create');
@@ -78,6 +86,12 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
         Route::post('/services/{service}/payments', [PaymentController::class, 'store'])
             ->whereNumber('service')
             ->name('services.payments.store');
+        Route::post('/services/{service}/ready-for-pickup', [ProgressController::class, 'readyForPickup'])
+            ->whereNumber('service')
+            ->name('services.ready-for-pickup');
+        Route::post('/services/{service}/pickup', [ProgressController::class, 'pickup'])
+            ->whereNumber('service')
+            ->name('services.pickup');
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
         Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');

@@ -13,6 +13,7 @@
 | T08 | Pemeriksaan & diagnosis oleh Teknisi | selesai (lulus review Claude) | 34f3113 |
 | T09 | Estimasi & Biaya Servis + Approval (Admin) | selesai (lulus review Claude, +2 koreksi orkestrator) | 73b97e1 |
 | T10 | Pembayaran (catat, pelunasan, refund) | selesai (lulus review Claude) | lihat `git log` (feat(T10)) |
+| T11 | Aktivitas pengerjaan, progres teknisi, status manual Admin, siap diambil, serah terima | menunggu review | — |
 | T10 | Pembayaran + FinancialSummary | menunggu review | — |
 | T09 | Estimasi & Biaya Servis + Approval (dicatat Admin) | menunggu review | — |
 | T08 | Pemeriksaan & Diagnosis oleh Teknisi | menunggu review | — |
@@ -424,3 +425,37 @@
 - **Catatan / hal yang perlu dicermati reviewer:**
   - `app/Enums/PaymentType.php` berada di luar daftar file izin T10 (`label()` saat ini mengembalikan `'Refund'`), sehingga label `'Refund/Koreksi'` pada tabel riwayat dan dropdown modal diformat langsung di Blade tanpa mengubah enum.
   - `npm run build` dan uji interaksi browser (termasuk uji POST pembayaran paralel sungguhan di browser) diserahkan ke orkestrator sesuai batasan task.
+
+
+## Laporan T11 (pelaksana)
+- **Yang dibuat:**
+  - **Domain Services (`app/Services/`):**
+    - `ActivityService.php` — `add()` di dalam `DB::transaction` dengan `lockForUpdate` pada baris tiket dan pembersihan berkas foto otomatis jika transaksi gagal: validasi otorisasi (Teknisi ditugaskan pada tiket biasa; peran kantor pemilik/Kepala Toko pada `CLAIM_GARANSI`), status `PROSES`/`MENUNGGU_SPAREPART` (non-claim), catatan ≥3 karakter, durasi integer 1–10000 + satuan `MINUTE`/`HOUR`/`DAY`, foto wajib 1–5 JPG/PNG/WebP ≤5 MB via `PhotoStorage`, simpan aktivitas `WORK_PROGRESS` + foto, tulis riwayat status dengan status sama (`Aktivitas pengerjaan: <catatan> · Durasi: <durasi>.` / `Aktivitas claim garansi: …`), perbarui `services.updated_at`, serta `formatDurationMinutes` persis 4 bentuk (`n hari` / `n jam` / `n jam m menit` / `n menit`).
+    - `ProgressService.php` — seluruh mutasi di dalam `DB::transaction` dengan `lockForUpdate` (termasuk locking read untuk hitung aktivitas `WORK_PROGRESS` & `FinancialSummary` saat serah terima) dan semua transisi lewat `ServiceStatusService::transition`:
+      - `updateStatus`: aturan penuh tiket `CLAIM_GARANSI` (khusus peran kantor, hanya `SELESAI`/`DIBATALKAN`, `SELESAI` butuh ≥1 `WORK_PROGRESS`, catatan bawaan persis), status terminal, `MENUNGGU_SPAREPART` (hanya dari `PROSES`, durasi wajib, catatan ≥3, simpan `duration_minutes` di riwayat), Teknisi ditugaskan (`PROSES`/`MENUNGGU_SPAREPART`/`SELESAI`, `completed_at` sekali, seluruh pesan galat persis), peran kantor (`MENUNGGU_DIAMBIL` hanya dari `SELESAI`, `DIAMBIL` ditolak dengan pesan serahkan perangkat, `MENUNGGU_SPAREPART` diizinkan dari `PROSES` sesuai TSX `side-actions`), serta **keputusan D-15** menolak status manual liar (`MASUK`, `DICEK`, `MENUNGGU_REVIEW_ADMIN`, `MENUNGGU_PERSETUJUAN`, `PROSES`, `SELESAI`, `CLAIM_GARANSI`) dengan `Status tujuan tidak valid untuk perubahan manual.`.
+      - `markReadyForPickup`: peran kantor pemilik/Kepala Toko, wajib dari `SELESAI` → `MENUNGGU_DIAMBIL`, riwayat `Perangkat siap diambil pelanggan.`.
+      - `pickup`: peran kantor pemilik/Kepala Toko, wajib dari `MENUNGGU_DIAMBIL`, hitung ulang `FinancialSummary` dalam kunci (tolak bila `serviceCost > 0` dan bukan `LUNAS`, izinkan biaya nol/claim & `LUNAS`), wajib foto bukti 1–5 via `PhotoStorage` + pembersihan jika gagal, catatan bawaan `Foto bukti penyerahan perangkat kepada pelanggan.`, hasil `DIAMBIL` + `picked_up_at` + riwayat `Perangkat telah diserahkan kepada pelanggan.` + aktivitas `HANDOVER` + foto.
+  - **FormRequest, Controller, & Rute:**
+    - `StoreActivityRequest.php`, `UpdateServiceStatusRequest.php`, `PickupServiceRequest.php`.
+    - `ActivityController.php` (`store`) dan `ProgressController.php` (`updateStatus`, `readyForPickup`, `pickup`) tipis dengan preservasi `?back=` tersanitasi.
+    - `routes/web.php`: menambahkan `POST /services/{service}/activities` & `POST /services/{service}/status` di grup `auth` + `valid.session`, serta `POST /services/{service}/ready-for-pickup` & `POST /services/{service}/pickup` di grup `office`.
+    - `ServiceController.php`: menyiapkan seluruh state tampilan T11 dan `?modal=component-wait|activity|pickup` tanpa tambahan query DB (tes anti-N+1 tetap lulus).
+  - **Komponen Bersama, Tampilan, & Alpine JS:**
+    - `resources/views/components/photo-uploader.blade.php` — ekstraksi komponen `<x-photo-uploader>` bersama dari `_intake-form.blade.php` dan dipakai ulang di intake, modal aktivitas, dan modal serah terima.
+    - `resources/views/services/_intake-form.blade.php` — direfaktor memakai `<x-photo-uploader>` tanpa mengubah perilaku/validasi intake.
+    - `resources/views/services/partials/_sidebar.blade.php` — blok samping `Perbarui Status` / `Tindak Lanjut` + `side-actions` (`Menunggu Komponen`, `Tambah Aktivitas Claim`, `Tandai Selesai (kembali dari service center)`, `Tandai Siap Diambil`, `Serahkan Perangkat` + hint sisa tagihan / tanpa biaya) untuk peran kantor, serta tombol `Progress Pengerjaan` (`Menunggu Komponen`, `Lanjutkan Pengerjaan`, `Tandai Selesai` + hint aktivitas, input catatan progress opsional) untuk Teknisi ditugaskan.
+    - `resources/views/services/partials/_activity-panel.blade.php` — tombol `Tambah Aktivitas` saat `canAddWorkActivity`.
+    - `resources/views/services/partials/_component-wait-modal.blade.php`, `_activity-modal.blade.php`, `_pickup-modal.blade.php`, dan `resources/views/services/show.blade.php` — seluruh modal memakai `<x-modal>` dan berfungsi penuh tanpa JS (`?modal=…` + form biasa/multipart).
+    - `resources/js/app.js` — ekstraksi `photoUploader` + refactor `intakeForm` serta penambahan `manualStatusForm`, `technicianProgressForm`, `componentWaitForm`, `workActivityForm`, `pickupDeviceForm` (termasuk dialog konfirmasi persis TSX). `resources/css/app.css` tidak perlu diubah karena seluruh kelas gaya T11 sudah tersedia.
+  - **Test:**
+    - `tests/Unit/ActivityServiceTest.php` (7 test — seluruh pesan & aturan, 4 bentuk durasi, status sama, claim garansi, instance basi dalam kunci, dan pembersihan berkas saat gagal).
+    - `tests/Unit/ProgressServiceTest.php` (6 test — progres teknisi + `completed_at` sekali, semua guard teknisi, status manual kantor + **D-15**, claim garansi, `markReadyForPickup`, dan `pickup` termasuk belum lunas/nol biaya/lunas/foto/HANDOVER/pasca-DIAMBIL/instance basi/pembersihan berkas).
+    - `tests/Feature/ProgressAndHandoverTest.php` (4 test — otorisasi 4 rute, alur HTTP lengkap + `?back=`, alur HTTP claim garansi, serta matriks tampilan per peran & status, fallback modal tanpa JS, dan pemakaian ulang `<x-photo-uploader>`).
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (213 tests, 213 passed, 2369 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list --path=services` → keempat rute T11 terdaftar benar.
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/services resources/views/components/photo-uploader.blade.php` → **0 temuan**.
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - Sesuai TSX (`ServiceDetailPage.tsx` baris 1230) dan bagian C brief T11, peran kantor diizinkan memilih `MENUNGGU_SPAREPART` dari status `PROSES` (dengan durasi & catatan ≥3 karakter) melalui modal `Menunggu Komponen`, sedangkan status manual liar lain (`MASUK`, `DICEK`, `MENUNGGU_REVIEW_ADMIN`, `MENUNGGU_PERSETUJUAN`, `PROSES`, `SELESAI`, `CLAIM_GARANSI`) tetap ditolak sesuai keputusan D-15.
+  - `npm run build` dan uji interaksi browser diserahkan ke orkestrator sesuai batasan task.

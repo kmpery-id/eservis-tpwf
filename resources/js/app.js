@@ -875,6 +875,147 @@ Alpine.data('customerForm', ({
     },
 }));
 
+const ACCEPTED_PHOTO_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+function validateClientPhotos(files, maxFiles = 5) {
+    if (!Array.isArray(files) || files.length === 0) {
+        return 'Minimal satu foto wajib diunggah.';
+    }
+    if (files.length > maxFiles) {
+        return 'Maksimal lima foto per aktivitas.';
+    }
+    if (
+        files.some(
+            (file) =>
+                !ACCEPTED_PHOTO_MIMES.includes(file.type) ||
+                file.size <= 0 ||
+                file.size > MAX_PHOTO_BYTES,
+        )
+    ) {
+        return 'Foto harus JPG, PNG, atau WebP dengan ukuran maksimal 5 MB per file.';
+    }
+    return '';
+}
+
+Alpine.data('photoUploader', ({ maxFiles = 5, maxBytes = MAX_PHOTO_BYTES } = {}) => ({
+    maxFiles: Number(maxFiles) || 5,
+    maxBytes: Number(maxBytes) || MAX_PHOTO_BYTES,
+    photos: [],
+    photoMessage: '',
+
+    destroy() {
+        for (const item of this.photos) {
+            if (item.url) {
+                URL.revokeObjectURL(item.url);
+            }
+        }
+    },
+
+    _fileKey(file) {
+        return `${file.name}-${file.size}-${file.lastModified}`;
+    },
+
+    _emitChange() {
+        this.$dispatch('photos-changed', {
+            files: this.photos.map((item) => item.file),
+        });
+    },
+
+    addFiles(incoming) {
+        this.photoMessage = '';
+
+        const valid = incoming.filter(
+            (file) =>
+                ACCEPTED_PHOTO_MIMES.includes(file.type) &&
+                file.size > 0 &&
+                file.size <= this.maxBytes,
+        );
+
+        if (valid.length !== incoming.length) {
+            this.photoMessage =
+                'Sebagian file dilewati. Gunakan JPG, PNG, atau WebP maksimal 5 MB.';
+        }
+
+        const merged = [...this.photos];
+        for (const file of valid) {
+            const key = this._fileKey(file);
+            if (!merged.some((current) => current.key === key)) {
+                merged.push({
+                    key,
+                    file,
+                    url: URL.createObjectURL(file),
+                });
+            }
+        }
+
+        if (merged.length > this.maxFiles) {
+            this.photoMessage = `Maksimal ${this.maxFiles} foto. Foto selebihnya tidak ditambahkan.`;
+            for (const extra of merged.slice(this.maxFiles)) {
+                if (extra.url) {
+                    URL.revokeObjectURL(extra.url);
+                }
+            }
+        }
+
+        this.photos = merged.slice(0, this.maxFiles);
+        this.syncInput();
+        this._emitChange();
+    },
+
+    handleInput(event) {
+        const incoming = Array.from(event.target?.files || []);
+        if (incoming.length > 0) {
+            this.addFiles(incoming);
+        } else {
+            this.syncInput();
+        }
+    },
+
+    handleDrop(event) {
+        const incoming = Array.from(event.dataTransfer?.files || []);
+        if (incoming.length > 0) {
+            this.addFiles(incoming);
+        }
+    },
+
+    removePhoto(targetKey) {
+        const removed = this.photos.find((item) => item.key === targetKey);
+        if (removed?.url) {
+            URL.revokeObjectURL(removed.url);
+        }
+        this.photos = this.photos.filter((item) => item.key !== targetKey);
+        this.photoMessage = '';
+        this.syncInput();
+        this._emitChange();
+    },
+
+    clearPhotos() {
+        for (const item of this.photos) {
+            if (item.url) {
+                URL.revokeObjectURL(item.url);
+            }
+        }
+        this.photos = [];
+        this.photoMessage = '';
+        this.syncInput();
+        this._emitChange();
+    },
+
+    syncInput() {
+        const input = this.$refs.photoInput;
+        if (!input || typeof DataTransfer === 'undefined') {
+            return;
+        }
+
+        const dt = new DataTransfer();
+        for (const item of this.photos) {
+            dt.items.add(item.file);
+        }
+        input.files = dt.files;
+    },
+}));
+
 Alpine.data('intakeForm', ({
     claimServiceType = 'Claim Garansi',
     customerPhone = '',
@@ -907,8 +1048,7 @@ Alpine.data('intakeForm', ({
     serviceType: String(serviceType || ''),
     technicianId: String(technicianId || ''),
     estimatedCompletion: String(estimatedCompletion || ''),
-    photos: [],
-    photoMessage: '',
+    selectedPhotos: [],
     fieldErrors:
         initialErrors && typeof initialErrors === 'object' ? { ...initialErrors } : {},
     submitError: String(initialSubmitError || ''),
@@ -916,14 +1056,6 @@ Alpine.data('intakeForm', ({
 
     get isClaim() {
         return this.serviceType === this.claimServiceType;
-    },
-
-    destroy() {
-        for (const item of this.photos) {
-            if (item.url) {
-                URL.revokeObjectURL(item.url);
-            }
-        }
     },
 
     clearFieldError(field) {
@@ -943,90 +1075,9 @@ Alpine.data('intakeForm', ({
         }
     },
 
-    _fileKey(file) {
-        return `${file.name}-${file.size}-${file.lastModified}`;
-    },
-
-    addFiles(incoming) {
-        this.photoMessage = '';
+    onPhotosChanged(files) {
+        this.selectedPhotos = Array.isArray(files) ? files : [];
         this.clearFieldError('photos');
-
-        const accepted = ['image/jpeg', 'image/png', 'image/webp'];
-        const maxBytes = 5 * 1024 * 1024;
-        const maxFiles = 5;
-
-        const valid = incoming.filter(
-            (file) => accepted.includes(file.type) && file.size > 0 && file.size <= maxBytes,
-        );
-
-        if (valid.length !== incoming.length) {
-            this.photoMessage =
-                'Sebagian file dilewati. Gunakan JPG, PNG, atau WebP maksimal 5 MB.';
-        }
-
-        const merged = [...this.photos];
-        for (const file of valid) {
-            const key = this._fileKey(file);
-            if (!merged.some((current) => current.key === key)) {
-                merged.push({
-                    key,
-                    file,
-                    url: URL.createObjectURL(file),
-                });
-            }
-        }
-
-        if (merged.length > maxFiles) {
-            this.photoMessage = `Maksimal ${maxFiles} foto. Foto selebihnya tidak ditambahkan.`;
-            for (const extra of merged.slice(maxFiles)) {
-                if (extra.url) {
-                    URL.revokeObjectURL(extra.url);
-                }
-            }
-        }
-
-        this.photos = merged.slice(0, maxFiles);
-        this.syncPhotoInput();
-    },
-
-    handlePhotoInput(event) {
-        const incoming = Array.from(event.target?.files || []);
-        if (incoming.length > 0) {
-            this.addFiles(incoming);
-        } else {
-            this.syncPhotoInput();
-        }
-    },
-
-    handleDrop(event) {
-        const incoming = Array.from(event.dataTransfer?.files || []);
-        if (incoming.length > 0) {
-            this.addFiles(incoming);
-        }
-    },
-
-    removePhoto(targetKey) {
-        const removed = this.photos.find((item) => item.key === targetKey);
-        if (removed?.url) {
-            URL.revokeObjectURL(removed.url);
-        }
-        this.photos = this.photos.filter((item) => item.key !== targetKey);
-        this.photoMessage = '';
-        this.clearFieldError('photos');
-        this.syncPhotoInput();
-    },
-
-    syncPhotoInput() {
-        const input = this.$refs.photoInput;
-        if (!input || typeof DataTransfer === 'undefined') {
-            return;
-        }
-
-        const dt = new DataTransfer();
-        for (const item of this.photos) {
-            dt.items.add(item.file);
-        }
-        input.files = dt.files;
     },
 
     validateForm() {
@@ -1062,16 +1113,16 @@ Alpine.data('intakeForm', ({
             errors.serviceType = 'Pilih jenis servis.';
         }
 
-        if (!this.photos.length) {
+        if (!this.selectedPhotos.length) {
             errors.photos = 'Minimal satu foto kondisi awal wajib diunggah.';
-        } else if (this.photos.length > 5) {
+        } else if (this.selectedPhotos.length > 5) {
             errors.photos = 'Maksimal lima foto kondisi awal.';
         } else if (
-            this.photos.some(
-                ({ file }) =>
-                    !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+            this.selectedPhotos.some(
+                (file) =>
+                    !ACCEPTED_PHOTO_MIMES.includes(file.type) ||
                     file.size <= 0 ||
-                    file.size > 5 * 1024 * 1024,
+                    file.size > MAX_PHOTO_BYTES,
             )
         ) {
             errors.photos = 'Gunakan JPG, PNG, atau WebP maksimal 5 MB per foto.';
@@ -1095,7 +1146,6 @@ Alpine.data('intakeForm', ({
             return;
         }
 
-        this.syncPhotoInput();
         this.saving = true;
     },
 }));
@@ -1722,6 +1772,205 @@ Alpine.data('paymentForm', ({
             message: `Catat ${typeLabel} sebesar ${formattedAmount} via ${methodLabel}. Catatan pembayaran masuk ke laporan dan tidak bisa dihapus dari aplikasi.`,
             confirmLabel: isRefund ? 'Ya, Catat Refund' : 'Ya, Simpan',
             tone: isRefund ? 'danger' : 'primary',
+        });
+
+        if (confirmed) {
+            form.submit();
+        }
+    },
+}));
+
+Alpine.data('manualStatusForm', ({
+    serviceCode = '',
+    status = '',
+    allowedStatuses = [],
+    statusLabels = {},
+} = {}) => ({
+    serviceCode: String(serviceCode || ''),
+    status: String(status || ''),
+    allowedStatuses: Array.isArray(allowedStatuses) ? allowedStatuses : [],
+    statusLabels: statusLabels && typeof statusLabels === 'object' ? statusLabels : {},
+
+    get isAllowed() {
+        return this.allowedStatuses.includes(this.status);
+    },
+
+    async handleSubmit(event) {
+        event.preventDefault();
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || !this.isAllowed) {
+            return;
+        }
+
+        const cancelling = this.status === 'DIBATALKAN';
+        const label = this.statusLabels[this.status] || this.status;
+
+        const confirmed = await this.$store.confirm.ask({
+            eyebrow: this.serviceCode,
+            title: cancelling ? 'Batalkan tiket servis?' : `Ubah status ke ${label}?`,
+            message: cancelling
+                ? 'Tiket akan ditutup sebagai DIBATALKAN dan pengerjaan dihentikan. Status ini final dan tidak bisa dikembalikan dari aplikasi.'
+                : `Tiket akan ditutup dengan status ${label}. Status ini final dan tidak bisa dikembalikan dari aplikasi.`,
+            confirmLabel: cancelling ? 'Ya, Batalkan Tiket' : 'Ya, Ubah Status',
+            cancelLabel: 'Kembali',
+            tone: 'danger',
+        });
+
+        if (confirmed) {
+            form.submit();
+        }
+    },
+}));
+
+Alpine.data('technicianProgressForm', ({ serviceCode = '' } = {}) => ({
+    serviceCode: String(serviceCode || ''),
+
+    async confirmFinish(event) {
+        event.preventDefault();
+        const form = this.$el;
+        if (!(form instanceof HTMLFormElement)) {
+            return;
+        }
+
+        const confirmed = await this.$store.confirm.ask({
+            eyebrow: this.serviceCode,
+            title: 'Tandai pengerjaan selesai?',
+            message:
+                'Status berubah menjadi SELESAI dan Admin Service akan menyiapkan pengambilan. Pastikan semua aktivitas dan foto hasil pengerjaan sudah dicatat.',
+            confirmLabel: 'Ya, Selesai',
+            tone: 'primary',
+        });
+
+        if (confirmed) {
+            const hidden = this.$refs.confirmedStatus;
+            if (hidden instanceof HTMLInputElement) {
+                hidden.disabled = false;
+                hidden.value = 'SELESAI';
+            }
+            form.submit();
+        }
+    },
+}));
+
+Alpine.data('componentWaitForm', ({
+    note = '',
+    durationAmount = '',
+    durationUnit = 'DAY',
+    initialError = '',
+} = {}) => ({
+    note: String(note || ''),
+    durationAmount: String(durationAmount || ''),
+    durationUnit: String(durationUnit || 'DAY'),
+    errorText: String(initialError || ''),
+
+    clearError() {
+        this.errorText = '';
+    },
+
+    handleSubmit(event) {
+        this.errorText = '';
+        const trimmedNote = this.note.trim();
+        const parsed = Number(this.durationAmount);
+
+        if (trimmedNote.length < 3) {
+            event.preventDefault();
+            this.errorText = 'Komponen atau alasan menunggu wajib diisi.';
+            return;
+        }
+
+        if (!Number.isInteger(parsed) || parsed <= 0 || parsed > 10000) {
+            event.preventDefault();
+            this.errorText = 'Durasi menunggu wajib berupa angka lebih dari 0.';
+        }
+    },
+}));
+
+Alpine.data('workActivityForm', ({
+    note = '',
+    durationAmount = '',
+    durationUnit = 'HOUR',
+    initialError = '',
+} = {}) => ({
+    note: String(note || ''),
+    durationAmount: String(durationAmount || ''),
+    durationUnit: String(durationUnit || 'HOUR'),
+    selectedPhotos: [],
+    errorText: String(initialError || ''),
+
+    clearError() {
+        this.errorText = '';
+    },
+
+    onPhotosChanged(files) {
+        this.selectedPhotos = Array.isArray(files) ? files : [];
+        this.clearError();
+    },
+
+    handleSubmit(event) {
+        this.errorText = '';
+        const trimmedNote = this.note.trim();
+        const parsed = Number(this.durationAmount);
+
+        if (trimmedNote.length < 3) {
+            event.preventDefault();
+            this.errorText = 'Catatan aktivitas wajib diisi.';
+            return;
+        }
+
+        if (!Number.isInteger(parsed) || parsed <= 0 || parsed > 10000) {
+            event.preventDefault();
+            this.errorText = 'Durasi pengerjaan wajib berupa angka lebih dari 0.';
+            return;
+        }
+
+        const photoError = validateClientPhotos(this.selectedPhotos, 5);
+        if (photoError) {
+            event.preventDefault();
+            this.errorText = photoError;
+        }
+    },
+}));
+
+Alpine.data('pickupDeviceForm', ({
+    serviceCode = '',
+    note = '',
+    initialError = '',
+} = {}) => ({
+    serviceCode: String(serviceCode || ''),
+    note: String(note || ''),
+    selectedPhotos: [],
+    errorText: String(initialError || ''),
+
+    clearError() {
+        this.errorText = '';
+    },
+
+    onPhotosChanged(files) {
+        this.selectedPhotos = Array.isArray(files) ? files : [];
+        this.clearError();
+    },
+
+    async handleSubmit(event) {
+        event.preventDefault();
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) {
+            return;
+        }
+
+        this.errorText = '';
+        const photoError = validateClientPhotos(this.selectedPhotos, 5);
+        if (photoError) {
+            this.errorText = photoError;
+            return;
+        }
+
+        const confirmed = await this.$store.confirm.ask({
+            eyebrow: this.serviceCode,
+            title: 'Serahkan perangkat ke pelanggan?',
+            message:
+                'Tiket akan ditutup sebagai DIAMBIL. Biaya dan pembayaran terkunci setelah serah terima.',
+            confirmLabel: 'Ya, Serahkan',
+            tone: 'primary',
         });
 
         if (confirmed) {

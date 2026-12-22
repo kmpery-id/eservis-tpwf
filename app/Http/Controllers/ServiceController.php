@@ -16,6 +16,7 @@ use App\Models\ServiceActivity;
 use App\Models\ServiceItem;
 use App\Models\User;
 use App\Services\FinancialSummary;
+use App\Services\ProgressService;
 use App\Services\ServiceFeeGuard;
 use App\Services\ServiceIntakeService;
 use App\Services\ServiceListQuery;
@@ -299,6 +300,50 @@ class ServiceController extends Controller
         );
         $fillFinalPaymentRequested = $canRecordPayment && $request->boolean('fill_final');
 
+        $isClaimInProgress = $service->status === ServiceStatus::CLAIM_GARANSI;
+        $isSidebarTerminal = in_array($service->status, [
+            ServiceStatus::SELESAI,
+            ServiceStatus::MENUNGGU_DIAMBIL,
+            ServiceStatus::DIAMBIL,
+            ServiceStatus::DITOLAK_PELANGGAN,
+            ServiceStatus::DIBATALKAN,
+        ], true);
+        $canMarkReady = $canOperate && $service->status === ServiceStatus::SELESAI;
+        $canPickup = $canOperate && $service->status === ServiceStatus::MENUNGGU_DIAMBIL;
+        $canShowOfficeStatusBlock = $canOperate && (! $isSidebarTerminal || $canMarkReady || $canPickup);
+        $manualStatuses = $isClaimInProgress
+            ? [ServiceStatus::DIBATALKAN]
+            : ProgressService::OFFICE_MANUAL_STATUSES;
+        $noCharge = $financialSummary->serviceCost <= 0;
+        $pickupBlockedByPayment = ! $noCharge
+            && $financialSummary->paymentStatus !== FinancialSummary::STATUS_LUNAS;
+        $canAddWorkActivity = ($isAssignedTechnician && in_array($service->status, [
+            ServiceStatus::PROSES,
+            ServiceStatus::MENUNGGU_SPAREPART,
+        ], true)) || ($canOperate && $isClaimInProgress);
+        $canOpenComponentWait = ($isAssignedTechnician || $canOperate)
+            && $service->status === ServiceStatus::PROSES;
+        $technicianProgressStatuses = match ($service->status) {
+            ServiceStatus::PROSES => [ServiceStatus::MENUNGGU_SPAREPART, ServiceStatus::SELESAI],
+            ServiceStatus::MENUNGGU_SPAREPART => [ServiceStatus::PROSES],
+            default => [],
+        };
+
+        $requestedModal = is_scalar($request->query('modal')) ? trim((string) $request->query('modal')) : '';
+        $errorBags = $request->session()->get('errors');
+        $openComponentWaitModal = $canOpenComponentWait && (
+            $requestedModal === 'component-wait'
+            || (($errorBags?->hasBag('status') ?? false) && $request->old('_status_modal') === 'component_wait')
+        );
+        $openActivityModal = $canAddWorkActivity && (
+            $requestedModal === 'activity'
+            || ($errorBags?->hasBag('activity') ?? false)
+        );
+        $openPickupModal = $canPickup && (
+            (! $pickupBlockedByPayment && $requestedModal === 'pickup')
+            || ($errorBags?->hasBag('pickup') ?? false)
+        );
+
         $workActivities = $service->activities
             ->filter(static fn (ServiceActivity $activity): bool => $activity->activity_type === ActivityType::WORK_PROGRESS)
             ->values();
@@ -363,6 +408,20 @@ class ServiceController extends Controller
             'canRecordPayment' => $canRecordPayment,
             'openPaymentModal' => $openPaymentModal,
             'fillFinalPaymentRequested' => $fillFinalPaymentRequested,
+            'isClaimInProgress' => $isClaimInProgress,
+            'isSidebarTerminal' => $isSidebarTerminal,
+            'canMarkReady' => $canMarkReady,
+            'canPickup' => $canPickup,
+            'canShowOfficeStatusBlock' => $canShowOfficeStatusBlock,
+            'manualStatuses' => $manualStatuses,
+            'noCharge' => $noCharge,
+            'pickupBlockedByPayment' => $pickupBlockedByPayment,
+            'canAddWorkActivity' => $canAddWorkActivity,
+            'canOpenComponentWait' => $canOpenComponentWait,
+            'technicianProgressStatuses' => $technicianProgressStatuses,
+            'openComponentWaitModal' => $openComponentWaitModal,
+            'openActivityModal' => $openActivityModal,
+            'openPickupModal' => $openPickupModal,
         ]);
     }
 

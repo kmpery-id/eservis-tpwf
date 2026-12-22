@@ -40,6 +40,18 @@
             <p class="error-text" role="alert">{{ $errors->diagnosis->first() }}</p>
         @endif
 
+        @if ($errors->status->any() && ! $canShowOfficeStatusBlock && ! $isAssignedTechnician && ! $openComponentWaitModal)
+            <p class="error-text" role="alert">{{ $errors->status->first() }}</p>
+        @endif
+
+        @if ($errors->activity->any() && ! $openActivityModal)
+            <p class="error-text" role="alert">{{ $errors->activity->first() }}</p>
+        @endif
+
+        @if ($errors->pickup->any() && ! $openPickupModal)
+            <p class="error-text" role="alert">{{ $errors->pickup->first() }}</p>
+        @endif
+
         <div class="ticket-hero panel">
             <div>
                 <div class="ticket-hero-title">
@@ -157,6 +169,18 @@
 
         @if ($canRecordPayment)
             @include('services.partials._payment-modal')
+        @endif
+
+        @if ($canOpenComponentWait)
+            @include('services.partials._component-wait-modal')
+        @endif
+
+        @if ($canAddWorkActivity)
+            @include('services.partials._activity-modal')
+        @endif
+
+        @if ($canPickup)
+            @include('services.partials._pickup-modal')
         @endif
 
         <dialog

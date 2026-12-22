@@ -1,8 +1,14 @@
 @php
     use App\Support\ActorLabel;
+    use App\Support\BackUrl;
     use App\Support\Format;
 
     $orderedActivities = $workActivities->reverse()->values();
+    $activityRouteParams = ['service' => $service];
+    if ($backUrl !== BackUrl::DEFAULT_SERVICES_PATH) {
+        $activityRouteParams['back'] = $backUrl;
+    }
+    $openActivityUrl = route('services.show', array_merge($activityRouteParams, ['modal' => 'activity']));
 @endphp
 
 <section class="panel activity-panel">
@@ -15,7 +21,18 @@
                     : 'Dokumentasi pekerjaan teknisi yang ditampilkan pada tracking pelanggan.' }}
             </p>
         </div>
-        {{-- Tombol Tambah Aktivitas ditambahkan di T11. --}}
+        @if ($canAddWorkActivity)
+            <a
+                aria-controls="activity-modal"
+                aria-haspopup="dialog"
+                class="primary-button icon-button"
+                href="{{ $openActivityUrl }}"
+                @click.prevent="$dispatch('open-modal', 'activity-modal')"
+            >
+                <x-icon name="Camera" :size="15" />
+                Tambah Aktivitas
+            </a>
+        @endif
     </div>
 
     @if ($orderedActivities->isNotEmpty())
