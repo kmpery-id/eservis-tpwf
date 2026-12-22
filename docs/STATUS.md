@@ -5,9 +5,11 @@
 | T00 | Fondasi: scaffold, repo, dokumen panduan | selesai | 017c973 |
 | T01 | Migration + model + enum + factory | selesai (lulus review Claude) | 275e086 |
 | T02 | Shell UI + komponen dasar + tema coral | selesai (lulus review Claude) | 15812ab |
-| T03 | Auth, sesi tunggal, peran, profil | selesai (lulus review Claude) | lihat `git log` (feat(T03)) |
+| T03 | Auth, sesi tunggal, peran, profil | selesai (lulus review Claude) | a124396 |
+| T04 | Manajemen Pengguna (Kepala Toko) | selesai (lulus review Claude) | lihat `git log` (feat(T04)) |
 | T02 | Shell UI, komponen dasar, tema coral | menunggu review | — |
 | T03 | Autentikasi, sesi tunggal, peran, profil | menunggu review | — |
+| T04 | Manajemen Pengguna (khusus Kepala Toko) | menunggu review | — |
 
 ## Log
 - 2026-12-23: scaffold Laravel 13 dibuat, dokumen panduan ditulis. Menunggu kredensial DB MariaDB untuk T01.
@@ -18,6 +20,13 @@
 - Skema dicek langsung di MariaDB: semua CHECK aktif (harga komponen NULL, subtotal=qty*harga, enum status/peran/pembayaran/approval).
 - Audit jejak Gemini: 8 perintah (baca/grep, migrate:fresh, db:show); tidak menyentuh `.env`, tidak ada git/composer/npm, tidak keluar folder project.
 - Deviasi diterima: `session_*` pakai dateTime; `public_token` diberi indeks unik; tabel append-only hanya `created_at`.
+
+## Review T04 (orkestrator)
+- Dijalankan ulang: `php artisan test` hijau (67 test, 555 assertion), `pint --test` bersih, `npm run build` sukses.
+- E2E browser (Chrome, 17/17 lulus): urutan daftar, tambah user, username duplikat & sandi <8 ditolak, `?edit` mengisi form, dialog konfirmasi perubahan role (teks asli), penjaga "ubah role diri sendiri", reset sandi user lain mencabut sesinya (`?ended=replaced`), nonaktifkan (baris tetap, badge Nonaktif, tombol Hapus hilang, user tak bisa login), Admin ke `/users` → redirect. 0 error konsol.
+- `web-check` terautentikasi (konfigurasi baru `web-check.json` + `scripts/web-check-env.sh`, DB test terpisah, port 8768): kepala 5 halaman, admin1 3 halaman, teknisi1 3 halaman — semuanya `HASIL: LULUS (0 peringatan)`.
+- Audit Gemini: 19 perintah shell, tanpa pelanggaran, 13 file dalam batas task, `denied_actions` kosong, handoff langkah terakhir. Lapisan bersih (controller 75 baris, aturan di `UserManager`).
+- Catatan: unik `username` mengikuti kolasi MariaDB (`utf8mb4_unicode_ci`, tidak peka huruf besar/kecil) — beda dari SQLite asli, diterima.
 
 ## Review T03 (orkestrator)
 - Dijalankan ulang: `php artisan test` hijau (54 test, 424 assertion), `pint --test` bersih, `npm run build` sukses.
@@ -88,3 +97,20 @@
   - Semua pesan galat auth & ubah sandi identik dengan `_ref/backend/src/server.ts` & `_ref/backend/src/shared/security.ts`.
   - Khusus pesan `?ended=` pada halaman login: di `_ref/frontend/src/lib/api.ts:48-50` tertulis `"Anda otomatis keluar karena akun ini login di perangkat atau browser lain."` dan `"Sesi Anda telah berakhir. Silakan login kembali."`, sedangkan `docs/SPEC/01-peran-dan-akses.md` dan `docs/tasks/T03-auth-peran.md` menetapkan `"Sesi berakhir karena akun ini login di perangkat atau browser lain."` (`replaced`), `"Akun Anda dinonaktifkan. Hubungi Admin Service."` (`inactive`), dan `"Anda harus login."` (`none`). Implementasi mengikuti SPEC/T03 sesuai aturan `AGENTS.md`.
   - `npm run build`, `migrate:fresh --seed`, dan uji interaksi 2 browser konteks diserahkan ke orkestrator sesuai batasan task.
+
+## Laporan T04 (pelaksana)
+- **Yang dibuat:**
+  - **Rute & Policy:** `routes/web.php` (mengganti placeholder `/users` dengan `GET /users`, `POST /users`, `PUT /users/{user}`, `DELETE /users/{user}` di dalam middleware `auth`, `valid.session`, `kepala`), `app/Policies/UserPolicy.php` (hanya `KEPALA_TOKO` untuk `viewAny`, `create`, `update`, `delete`).
+  - **Controller, FormRequest, & Domain Service:** `app/Http/Controllers/UserController.php` (tipis, delegasi penuh ke `Gate::authorize` + `UserManager`), `app/Http/Requests/Users/StoreUserRequest.php` & `UpdateUserRequest.php` (validasi trim nama ≥2, username ≥3 unik, role 3 enum, password ≥8 / opsional saat ubah, pesan galat Bahasa Indonesia identik asli), `app/Services/UserManager.php` (daftar urut `is_active DESC, role ASC, name ASC` paginasi 20/halaman, buat tanpa `email` dengan hash bcrypt, ubah dengan penjaga `ensureKepalaTokoRemains`, cabut sesi via `SessionManager::revokeUserSessions` saat reset password user lain dan tidak mencabut sesi diri sendiri, nonaktifkan tanpa menghapus baris, seluruh mutasi di dalam `DB::transaction`).
+  - **Tampilan, Komponen, JS, CSS:** `resources/views/components/status-badge.blade.php` (menambahkan prop opsional `label` agar `status-approved`/`status-rejected` bisa menampilkan label `"Aktif"`/`"Nonaktif"` tanpa mematahkan penggunaan lain), `resources/views/users/index.blade.php` (Breadcrumbs `Dashboard › Pengguna`, `.two-column`, panel form Tambah/Edit + `?edit={id}`, panel tabel `x-data-table` + paginasi, tombol Hapus hanya untuk user aktif, tetap berfungsi tanpa JS), `resources/js/app.js` (komponen Alpine `userForm` untuk konfirmasi daftar perubahan role/nonaktif/password dan `confirmSubmit` untuk konfirmasi hapus lewat `$store.confirm`), `resources/css/app.css` (append-only `/* === T04 tambahan === */`, +11 baris, 0 hapus, tanpa warna hex baru).
+  - **Test:** `tests/Feature/UserManagementTest.php` (12 skenario: akses tamu/Admin/Teknisi, urutan daftar, paginasi 20, `?edit=`, buat + hash + validasi/duplikat, ubah tanpa/dengan password + keunikan username, penjaga nonaktifkan/ubah role diri sendiri & Kepala Toko terakhir + skenario 2 Kepala Toko aktif, reset password user lain `?ended=replaced` vs diri sendiri, nonaktifkan tetap menyimpan baris + blokir login + `?ended=inactive`, badge Aktif/Nonaktif & visibilitas tombol Hapus) dan tambahan tes prop `label` di `tests/Unit/StatusLabelTest.php`.
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (67 tests, 67 passed, 555 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `git diff --stat resources/css/app.css` → **LULUS** (+11 insertions, 0 deletions, murni append-only).
+  - `php artisan route:list` → rute `/users` (`GET`, `POST`, `PUT`, `DELETE`) menunjuk ke `UserController`, placeholder `/users` terhapus.
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/users` → **0 temuan**.
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - Kolom `users.username` di MariaDB memakai kolasi bawaan tabel `utf8mb4_unicode_ci` (case-insensitive) dengan indeks unik `users_username_unique`, konsisten dengan kueri login di `LoginController`. Validasi keunikan memakai `WHERE username = ?` / `Rule::unique` sehingga duplikat ditolak bersih dengan pesan `Username sudah digunakan.` tanpa memicu SQL error 1062.
+  - Komponen `confirm-dialog.blade.php` berada di luar daftar file izin T04 dan merender pesan lewat `x-text`, sehingga daftar perubahan pada konfirmasi Edit ditampilkan sebagai daftar berpoin multi-baris (`• ...`) dengan `white-space: pre-line` pada `.confirm-modal-message` di `app.css`.
+  - `npm run build` dan uji interaksi dialog konfirmasi di browser diserahkan ke orkestrator sesuai batasan task.

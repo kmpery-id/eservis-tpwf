@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\SessionStatusController;
 use App\Http\Controllers\PlaceholderController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\UserController;
 use App\Models\User;
 use App\Support\Icons;
 use App\Support\StatusLabel;
@@ -37,7 +38,10 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
     });
 
     Route::middleware('kepala')->group(function (): void {
-        Route::get('/users', [PlaceholderController::class, 'users'])->name('users.index'); // TODO(T04)
+        Route::get('/users', [UserController::class, 'index'])->name('users.index');
+        Route::post('/users', [UserController::class, 'store'])->name('users.store');
+        Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
+        Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
         Route::get('/reports', [PlaceholderController::class, 'reports'])->name('reports.index'); // TODO(T14)
         Route::get('/settings', [PlaceholderController::class, 'settings'])->name('settings.index'); // TODO(T16)
     });

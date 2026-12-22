@@ -6968,3 +6968,14 @@ html .pagination-controls a.active {
   white-space: nowrap;
   font-size: 10.5px;
 }
+
+/* === T04 tambahan === */
+.confirm-modal-message {
+  white-space: pre-line;
+}
+
+button.table-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}

@@ -15,7 +15,7 @@ Duplikat bangun (handoff + proses berakhir) = abaikan yang kedua bila task sudah
 1. Baca catatan handoff + hasil akhir di log (`/tmp/openclaw_eservis_agy/<label>.jsonl`).
 2. Jalankan ulang sendiri: `php artisan migrate:fresh` (bila relevan), `php artisan test`, `vendor/bin/pint --test`, `npm run build` (UI).
 3. Audit jejak Gemini dari stream-json: perintah yang dijalankan, file yang disentuh (tidak ada `.env`, git commit/push, composer/npm, file di luar project).
-4. UI: server lokal + screenshot desktop/mobile + cek konsol (web-check generik); bandingkan dengan aplikasi asli bila perlu.
+4. UI: `web-check "$(pwd)" --start --account kepala|admin1|teknisi1` (terautentikasi, DB test terpisah) + uji alur di browser sungguhan (Playwright, Chrome) + screenshot; bandingkan dengan aplikasi asli bila perlu. Jangan jalankan bersamaan dengan `php artisan test` (sama-sama memakai DB `_test`).
 5. Cocokkan dengan SPEC + kriteria lulus di brief. Scan rahasia di staged diff sebelum commit.
 6. Commit `feat(Txx): …`, push, perbarui `docs/STATUS.md` dan memori.
 

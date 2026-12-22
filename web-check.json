@@ -1,0 +1,27 @@
+{
+  "name": "eservis-tpwf",
+  "_notes": "Berjalan di lingkungan uji terisolasi (scripts/web-check-env.sh): DB eservis_tpwf_test, di-reset + seed data palsu tiap start, port 8768. Jangan diarahkan ke aplikasi/DB utama.",
+  "url": "http://127.0.0.1:8768",
+  "start": "./scripts/web-check-env.sh start",
+  "stop": "./scripts/web-check-env.sh stop",
+  "pages": "auto",
+  "maxPages": 14,
+  "readyWhen": { "selector": "body" },
+  "login": {
+    "path": "/login",
+    "fields": [
+      { "selector": "input[name=username]", "value": "{{username}}" },
+      { "selector": "input[name=password]", "value": "{{password}}" }
+    ],
+    "submit": "^Login$",
+    "blockedWhen": "sedang login di perangkat lain",
+    "defaultAccount": "kepala",
+    "accounts": {
+      "kepala": { "username": "kepala", "password": "password", "role": "KEPALA_TOKO" },
+      "admin1": { "username": "admin1", "password": "password", "role": "ADMIN_SERVICE" },
+      "teknisi1": { "username": "teknisi1", "password": "password", "role": "TEKNISI" }
+    }
+  },
+  "ignoreConsole": [],
+  "ignoreRequests": []
+}

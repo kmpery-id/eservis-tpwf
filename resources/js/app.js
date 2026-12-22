@@ -723,6 +723,101 @@ Alpine.data('sessionWatcher', ({
     },
 }));
 
+Alpine.data('confirmSubmit', ({
+    eyebrow = '',
+    title = 'Konfirmasi',
+    message = '',
+    confirmLabel = 'Ya, lanjutkan',
+    cancelLabel = 'Batal',
+    tone = 'primary',
+} = {}) => ({
+    eyebrow,
+    title,
+    message,
+    confirmLabel,
+    cancelLabel,
+    tone,
+
+    async handleSubmit(event) {
+        event.preventDefault();
+        const form = event.target;
+        const confirmed = await this.$store.confirm.ask({
+            eyebrow: this.eyebrow,
+            title: this.title,
+            message: this.message,
+            confirmLabel: this.confirmLabel,
+            cancelLabel: this.cancelLabel,
+            tone: this.tone,
+        });
+
+        if (confirmed && form instanceof HTMLFormElement) {
+            form.submit();
+        }
+    },
+}));
+
+Alpine.data('userForm', ({
+    isEdit = false,
+    originalName = '',
+    originalRole = '',
+    originalActive = true,
+    roleLabels = {},
+} = {}) => ({
+    isEdit,
+    originalName,
+    originalRole,
+    originalActive,
+    roleLabels,
+
+    async handleSubmit(event) {
+        if (!this.isEdit) {
+            return;
+        }
+
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) {
+            return;
+        }
+
+        const formData = new FormData(form);
+        const nextRole = String(formData.get('role') || '');
+        const nextActive = String(formData.get('is_active') || '0') === '1';
+        const nextPassword = String(formData.get('password') || '').trim();
+
+        const changes = [];
+        if (this.originalRole !== nextRole) {
+            const fromLabel = this.roleLabels[this.originalRole] || this.originalRole;
+            const toLabel = this.roleLabels[nextRole] || nextRole;
+            changes.push(
+                `Role berubah dari ${fromLabel} menjadi ${toLabel}; hak akses langsung ikut berubah.`,
+            );
+        }
+        if (this.originalActive && !nextActive) {
+            changes.push('Akun dinonaktifkan dan tidak bisa login lagi.');
+        }
+        if (nextPassword !== '') {
+            changes.push('Password diganti; pengguna harus login dengan password baru.');
+        }
+
+        if (changes.length === 0) {
+            return;
+        }
+
+        event.preventDefault();
+        const confirmed = await this.$store.confirm.ask({
+            eyebrow: 'Pengguna',
+            title: `Simpan perubahan ${this.originalName}?`,
+            message: changes.map((change) => `• ${change}`).join('\n'),
+            confirmLabel: 'Ya, Simpan',
+            tone: this.originalActive && !nextActive ? 'danger' : 'primary',
+        });
+
+        if (confirmed) {
+            form.submit();
+        }
+    },
+}));
+
 window.appFetch = appFetch;
 window.Alpine = Alpine;
 Alpine.start();

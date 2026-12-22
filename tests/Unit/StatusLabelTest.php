@@ -51,4 +51,15 @@ class StatusLabelTest extends TestCase
         $this->assertStringContainsString('class="status-badge status-menunggu_sparepart"', $html);
         $this->assertStringContainsString('Menunggu Komponen', $html);
     }
+
+    public function test_status_badge_component_supports_custom_label_override(): void
+    {
+        $activeHtml = Blade::render('<x-status-badge status="APPROVED" label="Aktif" />');
+        $inactiveHtml = Blade::render('<x-status-badge status="REJECTED" label="Nonaktif" />');
+
+        $this->assertStringContainsString('class="status-badge status-approved"', $activeHtml);
+        $this->assertStringContainsString('>Aktif<', $activeHtml);
+        $this->assertStringContainsString('class="status-badge status-rejected"', $inactiveHtml);
+        $this->assertStringContainsString('>Nonaktif<', $inactiveHtml);
+    }
 }
