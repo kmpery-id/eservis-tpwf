@@ -27,6 +27,7 @@ Clone E-Service (Laravel). **Fitur 1:1** dengan aplikasi asli, kecuali: tema **c
 | T14 | Laporan | ringkasan + cetak (Kepala Toko) | T13 |
 | T15 | Nota/Invoice cetak | receipt + invoice | T10 |
 | T16 | WhatsApp (sidecar Node) | wa_settings, wa_outbox, antrean+job, sidecar Baileys, pengaturan | T11 |
+| T16b | Poles UI interaktif (paritas visual) | CustomSelect (dropdown morph/island), CustomDatePicker + DateRangeFilter, panel morph/anchor-bubble (profil, Approval, Tanda Terima, WhatsApp), jelly bottom-nav & sidebar bubble, page-slide, press-bounce, scrollbar autohide, skeleton — semuanya progresif (fallback `<select>`/`<input type=date>` tetap berfungsi tanpa JS), hormati `prefers-reduced-motion` | T15 |
 | T17 | QA paritas + poles | uji alur end-to-end, README, screenshot, rapikan | semua |
 
 Brief task ditulis **tepat sebelum** dikerjakan (agar belajar dari hasil task sebelumnya). Hanya T01 yang sudah ada.
