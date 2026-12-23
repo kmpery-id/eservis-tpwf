@@ -180,8 +180,7 @@
                     @foreach ($selectedCustomer->services as $service)
                         <tr>
                             <td>
-                                {{-- TODO(T07): gunakan route('services.show', $service) setelah rute detail servis dibuat --}}
-                                <a class="row-code-link" data-page-slide="push" href="{{ url('/services/' . $service->id) }}">
+                                <a class="row-code-link" data-page-slide="push" href="{{ route('services.show', $service) }}">
                                     {{ $service->service_code }}
                                 </a>
                             </td>

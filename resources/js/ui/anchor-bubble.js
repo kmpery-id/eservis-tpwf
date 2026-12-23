@@ -114,7 +114,24 @@ export function registerAnchorBubble(Alpine) {
                 return document.querySelector(`[data-bubble-trigger="${this.abName}"]`);
             },
 
+            // Koreksi orkestrator (T16b): panel `position: fixed` bisa berada di dalam leluhur yang membentuk
+            // containing block (transform/filter/contain) → koordinat viewport tergeser (mis. selebar sidebar)
+            // dan panel meluber keluar layar. Ukur titik asal nyata dengan probe lalu kompensasi.
+            _abOrigin() {
+                const host = this.$el;
+                if (!(host instanceof HTMLElement)) {
+                    return { x: 0, y: 0 };
+                }
+                const probe = document.createElement('div');
+                probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;';
+                host.appendChild(probe);
+                const r = probe.getBoundingClientRect();
+                probe.remove();
+                return { x: r.left, y: r.top };
+            },
+
             _abComputePos(trigger) {
+                const origin = this._abOrigin();
                 const rect = trigger.getBoundingClientRect();
                 const width = Math.min(this.abMaxWidth, window.innerWidth - 24);
                 const left = Math.max(
@@ -126,8 +143,8 @@ export function registerAnchorBubble(Alpine) {
                 const cs = getComputedStyle(trigger);
 
                 return {
-                    top,
-                    left,
+                    top: top - origin.y,
+                    left: left - origin.x,
                     width,
                     maxHeight: Math.max(220, window.innerHeight - top - bottomReserve),
                     pillLeft: Math.max(0, Math.min(rect.left - left, width - rect.width)),

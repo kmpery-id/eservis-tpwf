@@ -19,7 +19,9 @@
 | T14 | Laporan (ringkasan, CSV, cetak) | selesai (lulus review Claude) | c5dee35 |
 | T15 | Tanda Terima + Ringkasan Pembayaran (cetak A5) | selesai (lulus review Claude) | 40181c9 |
 | T16 | WhatsApp (antrean Laravel + sidecar Baileys) | selesai (lulus review Claude; kirim nyata menunggu scan QR user) | 1686541 |
-| T16b | Poles UI interaktif (CustomSelect, DatePicker, morph, animasi) | selesai (lulus review Claude, +2 koreksi) | lihat `git log` (feat(T16b)) |
+| T16b | Poles UI interaktif (CustomSelect, DatePicker, morph, animasi) | selesai (lulus review Claude, +2 koreksi) | 913d367 |
+| T17 | Data demo, README, screenshot, rapikan | selesai (lulus review Claude, +1 koreksi) | lihat `git log` (feat(T17)) |
+| T17 | Data demo, README, dan rapikan akhir | menunggu review | — |
 | T16b | Poles UI interaktif (CustomSelect, DatePicker, anchor-bubble, animasi) | menunggu review | — |
 | T16 | WhatsApp: antrean Laravel + sidecar Baileys (Node) | menunggu review | — |
 | T15 | Tanda Terima Barang Servis + Ringkasan Pembayaran (cetak) | menunggu review | — |
@@ -440,6 +442,13 @@
   - `npm run build` dan uji interaksi browser (termasuk uji POST pembayaran paralel sungguhan di browser) diserahkan ke orkestrator sesuai batasan task.
 
 
+## Review T17 (orkestrator)
+- `php artisan test` hijau (291 test, 3690 assertion), `pint` bersih, build sukses; audit Gemini 20 perintah, tanpa pelanggaran. `/dev/ui` & placeholder dihapus, tidak ada `TODO(Txx)` tersisa.
+- **DemoSeeder** dijalankan 2× di DB test: tetap 30 tiket (idempoten). Semua 12 status terwakili; 20 approval (APP-1/APP-2, 3 dari tracking), 27 pembayaran (3 refund), 6 ulasan, 58 foto GD, 8 tiket bulan lalu.
+- `web-check` dengan data demo: kepala/admin1/teknisi1 × 16 halaman (dashboard, tiket, laporan, pelanggan, detail tiket tiap status) desktop+mobile → `HASIL: LULUS (0 peringatan)` ×3.
+- 10 screenshot README diambil orkestrator dari DB test (data palsu) ke `docs/screenshots/`.
+- Koreksi orkestrator (ditemukan saat screenshot): **panel anchor-bubble (Approval/WhatsApp/QR) meluber keluar layar** — panel `position:fixed` berada di dalam leluhur yang membentuk containing block sehingga koordinat tergeser selebar sidebar (242px). `anchor-bubble.js` kini mengukur titik asal nyata (probe) dan mengompensasi; diukur di 1280/1366/1440/1920px → seluruh panel di dalam viewport.
+
 ## Review T16b (orkestrator)
 - `php artisan test` hijau (287 test, 3437 assertion), `pint` bersih, build sukses; hanya berkas tampilan/JS yang berubah (tanpa backend); audit Gemini 21 perintah, tanpa pelanggaran.
 - **Uji regresi penuh** semua suite E2E T03–T15 dijalankan ulang (DB test di-reset per suite). Dua masalah nyata ditemukan & dikoreksi orkestrator:
@@ -723,3 +732,33 @@
   - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/components/{select,date-picker,date-range-filter,anchor-bubble}.blade.php` → **0 temuan**.
 - **Catatan / hal yang belum/perlu diverifikasi orkestrator:**
   - `npm run build` dan verifikasi visual/interaksi browser sungguhan (animasi morph CustomSelect/DatePicker/AnchorBubble/profil, keyboard nav, slide View Transitions, mobile bottom-nav jelly, dan fallback tanpa JS) diserahkan ke orkestrator sesuai batasan task (tidak menjalankan `npm` / `php artisan serve`).
+
+## Laporan T17 (pelaksana)
+- **Yang dibuat:**
+  - **Seeder Data Demo (`database/seeders/DemoSeeder.php`):**
+    - Dipanggil manual lewat `php artisan db:seed --class=DemoSeeder` (`DatabaseSeeder` tetap hanya memanggil `UserSeeder`).
+    - **Aditif & idempoten**: tidak menghapus data apa pun; mengecek keberadaan pelanggan demo bernomor `62811000%` (`Customer::where('normalized_phone', 'like', '62811000%')`) dan langsung keluar dengan pesan `Data demo sudah ada.` bila sudah ada.
+    - **Guard production**: menolak berjalan di `APP_ENV=production` kecuali `SEED_DEMO=true` (`RuntimeException`).
+    - **Memakai service domain penuh** (`ServiceIntakeService`, `TicketAssignmentService`, `DiagnosisService`, `EstimateService`, `ApprovalService::recordWithSource`, `PaymentService`, `ActivityService`, `ProgressService`, `ReviewService`) tanpa insert mentah, dengan pergeseran `Carbon::setTestNow()` untuk menyebar 30 tiket realistis (8 tiket bulan lalu + 22 tiket bulan ini, ±45 hari ke belakang) lalu mengembalikan jam di blok `finally`.
+    - **Foto PNG GD**: menghasilkan gambar PNG (`FOTO DEMO` + kode tiket + label tahap) memakai ekstensi PHP GD, dibungkus sebagai `UploadedFile` dan disimpan lewat `PhotoStorage` untuk tahap intake, aktivitas pengerjaan/claim, dan serah terima.
+    - **Komposisi 30 tiket (24 pelanggan palsu `08110000001`–`08110000024`):** mencakup seluruh 12 `ServiceStatus` (masing-masing ≥ 2 tiket), dibagi ke `kepala`, `admin1`, `admin2`, `teknisi1`, `teknisi2`; memuat komponen (harga `NULL`) & biaya jasa, 2 siklus revisi `APP-1` (`REVISION_REQUESTED`) → `APP-2` (`APPROVED`), persetujuan/penolakan pelanggan via `CUSTOMER_TRACKING`, seluruh jenis pembayaran (`DP`, `PAYMENT`, `FINAL_PAYMENT`, `REFUND`), pengalihan teknisi & alih ke `CLAIM_GARANSI`, serah terima berfoto, serta ulasan 1–5 bintang (dan 1 tiket `DIAMBIL` tanpa ulasan untuk uji kirim ulasan publik).
+  - **Tes Seeder (`tests/Feature/DemoSeederTest.php`):**
+    - 4 skenario uji pada DB test dengan `Storage::fake(PhotoStorage::DISK)`: verifikasi seluruh 12 status ≥ 1, pembagian peran, komponen tanpa harga & subtotal jasa, siklus revisi `APP-1`/`APP-2`, sumber `CUSTOMER_TRACKING`, 4 jenis pembayaran, rating 1–5 bintang, keberadaan file PNG di disk fake, sebaran bulan lalu & bulan ini, pemulihan `Carbon::setTestNow`, perilaku aditif & idempoten 2× run, serta guard `production` (tanpa dan dengan `SEED_DEMO=true`).
+  - **Dokumentasi (`README.md`):**
+    - Diganti total berbahasa Indonesia: deskripsi, fitur lengkap per peran (`KEPALA_TOKO`, `ADMIN_SERVICE`, `TEKNISI`, tracking publik), tabel 10 tangkapan layar (`docs/screenshots/{login,dashboard-kepala,daftar-tiket,detail-tiket,approval,pembayaran,tracking-hp,laporan,nota,pengaturan-wa}.png`), teknologi, langkah instalasi lokal (XAMPP/MariaDB, `.env`, composer, npm/vite, migrasi + seed, `DemoSeeder`, `serve`, `schedule:work`), akun demo beserta peringatan lokal, panduan sidecar WhatsApp Baileys (`sidecar/wa`), struktur folder & arsitektur, pengujian, dan rujukan `docs/PLAN.md`, `docs/SPEC/`, `docs/DECISIONS.md`, `docs/STATUS.md`. Tanpa data rahasia.
+  - **Perapian (`routes/web.php`, `resources/views/customers/index.blade.php`, `resources/views/devices/index.blade.php`, `tests/Feature/UiShellTest.php`):**
+    - Menghapus rute `/dev/ui` beserta import yang tidak terpakai dari `routes/web.php`.
+    - Memperbarui `tests/Feature/UiShellTest.php` agar menguji shell navigasi per peran langsung pada `/dashboard` dan memverifikasi `/dev/ui` mengembalikan 404.
+    - Menghapus 2 komentar `TODO(T07)` di `resources/views/customers/index.blade.php` & `resources/views/devices/index.blade.php` serta mengganti `url('/services/' . $service->id)` menjadi `route('services.show', $service)`. Seluruh 15 komponen di `resources/views/components/` terverifikasi aktif dipakai.
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (291 tests, 291 passed, 3690 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `grep -rn 'TODO' app resources routes tests database` → **0 temuan**.
+  - Seeder **tidak** dijalankan pada database utama (hanya pada DB test lewat PHPUnit).
+- **Catatan / hal yang belum/perlu ditindaklanjuti orkestrator:**
+  - Karena perintah `rm` dilarang pada aturan shell `AGENTS.md` dan tidak tersedia alat hapus berkas bawaan pada runtime ini, 4 berkas yatim/tidak terpakai berikut belum dihapus secara fisik dan siap dihapus orkestrator sebelum commit:
+    1. `app/Http/Controllers/PlaceholderController.php`
+    2. `resources/views/dev/ui.blade.php`
+    3. `resources/views/placeholder.blade.php`
+    4. `resources/views/welcome.blade.php`
+  - Pengambilan tangkapan layar ke `docs/screenshots/*.png` dan pengujian `DemoSeeder` di DB lokal diserahkan ke orkestrator sesuai brief T17.

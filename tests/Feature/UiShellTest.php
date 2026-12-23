@@ -2,16 +2,22 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Blade;
 use Tests\TestCase;
 
 class UiShellTest extends TestCase
 {
-    public function test_dev_ui_kepala_toko_shows_full_navigation_including_settings(): void
+    use RefreshDatabase;
+
+    public function test_shell_for_kepala_toko_shows_full_navigation_including_settings(): void
     {
         $this->withoutVite();
+        $kepala = User::factory()->kepalaToko()->create();
+        $this->actingAsActiveUser($kepala);
 
-        $response = $this->get('/dev/ui?role=KEPALA_TOKO');
+        $response = $this->get('/dashboard');
 
         $response->assertOk();
         $response->assertSee('Dashboard');
@@ -26,11 +32,13 @@ class UiShellTest extends TestCase
         $response->assertSee('Keluar');
     }
 
-    public function test_dev_ui_admin_service_hides_management_navigation(): void
+    public function test_shell_for_admin_service_hides_management_navigation(): void
     {
         $this->withoutVite();
+        $admin = User::factory()->adminService()->create();
+        $this->actingAsActiveUser($admin);
 
-        $response = $this->get('/dev/ui?role=ADMIN_SERVICE');
+        $response = $this->get('/dashboard');
 
         $response->assertOk();
         $response->assertSee('Dashboard');
@@ -42,11 +50,13 @@ class UiShellTest extends TestCase
         $response->assertDontSee('Pengaturan');
     }
 
-    public function test_dev_ui_teknisi_hides_management_navigation(): void
+    public function test_shell_for_teknisi_hides_management_navigation(): void
     {
         $this->withoutVite();
+        $teknisi = User::factory()->teknisi()->create();
+        $this->actingAsActiveUser($teknisi);
 
-        $response = $this->get('/dev/ui?role=TEKNISI');
+        $response = $this->get('/dashboard');
 
         $response->assertOk();
         $response->assertSee('Dashboard');
@@ -58,10 +68,9 @@ class UiShellTest extends TestCase
         $response->assertDontSee('Pengaturan');
     }
 
-    public function test_dev_ui_returns_404_in_production_environment(): void
+    public function test_dev_ui_route_is_removed(): void
     {
         $this->withoutVite();
-        $this->app->detectEnvironment(fn () => 'production');
 
         $this->get('/dev/ui')->assertNotFound();
     }
