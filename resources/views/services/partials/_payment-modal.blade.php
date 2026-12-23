@@ -59,6 +59,17 @@
     if (! in_array($initialPaymentMethod, $allowedModalMethods, true)) {
         $initialPaymentMethod = PaymentMethod::CASH->value;
     }
+
+    $paymentTypeOptions = [
+        PaymentType::PAYMENT->value => 'Pembayaran',
+        PaymentType::FINAL_PAYMENT->value => 'Pelunasan',
+        PaymentType::REFUND->value => 'Refund/Koreksi',
+    ];
+    $paymentMethodOptions = [
+        PaymentMethod::CASH->value => 'Tunai',
+        PaymentMethod::TRANSFER->value => 'Transfer',
+        PaymentMethod::QRIS->value => 'QRIS',
+    ];
 @endphp
 
 <x-modal
@@ -121,27 +132,23 @@
             @endif
 
             <label>Jenis Pembayaran
-                <select
+                <x-select
                     aria-label="Jenis pembayaran"
                     name="payment_type"
+                    :options="$paymentTypeOptions"
+                    :value="$initialPaymentType"
                     x-model="paymentType"
-                >
-                    <option value="{{ PaymentType::PAYMENT->value }}" @selected($initialPaymentType === PaymentType::PAYMENT->value)>Pembayaran</option>
-                    <option value="{{ PaymentType::FINAL_PAYMENT->value }}" @selected($initialPaymentType === PaymentType::FINAL_PAYMENT->value)>Pelunasan</option>
-                    <option value="{{ PaymentType::REFUND->value }}" @selected($initialPaymentType === PaymentType::REFUND->value)>Refund/Koreksi</option>
-                </select>
+                />
             </label>
 
             <label>Metode
-                <select
+                <x-select
                     aria-label="Metode pembayaran"
                     name="payment_method"
+                    :options="$paymentMethodOptions"
+                    :value="$initialPaymentMethod"
                     x-model="paymentMethod"
-                >
-                    <option value="{{ PaymentMethod::CASH->value }}" @selected($initialPaymentMethod === PaymentMethod::CASH->value)>Tunai</option>
-                    <option value="{{ PaymentMethod::TRANSFER->value }}" @selected($initialPaymentMethod === PaymentMethod::TRANSFER->value)>Transfer</option>
-                    <option value="{{ PaymentMethod::QRIS->value }}" @selected($initialPaymentMethod === PaymentMethod::QRIS->value)>QRIS</option>
-                </select>
+                />
             </label>
 
             <label>Nominal

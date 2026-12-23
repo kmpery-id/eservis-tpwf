@@ -9,6 +9,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@hasSection('title')@yield('title') — {{ $businessName }}@elseif(isset($title) && $title){{ $title }} — {{ $businessName }}@else{{ $businessName }}@endif</title>
+    @include('partials.view-transition-guard')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body>

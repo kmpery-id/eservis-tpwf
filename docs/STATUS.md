@@ -18,7 +18,9 @@
 | T13 | Dashboard per peran | selesai (lulus review Claude) | 811b95c |
 | T14 | Laporan (ringkasan, CSV, cetak) | selesai (lulus review Claude) | c5dee35 |
 | T15 | Tanda Terima + Ringkasan Pembayaran (cetak A5) | selesai (lulus review Claude) | 40181c9 |
-| T16 | WhatsApp (antrean Laravel + sidecar Baileys) | selesai (lulus review Claude; kirim nyata menunggu scan QR user) | lihat `git log` (feat(T16)) |
+| T16 | WhatsApp (antrean Laravel + sidecar Baileys) | selesai (lulus review Claude; kirim nyata menunggu scan QR user) | 1686541 |
+| T16b | Poles UI interaktif (CustomSelect, DatePicker, morph, animasi) | selesai (lulus review Claude, +2 koreksi) | lihat `git log` (feat(T16b)) |
+| T16b | Poles UI interaktif (CustomSelect, DatePicker, anchor-bubble, animasi) | menunggu review | — |
 | T16 | WhatsApp: antrean Laravel + sidecar Baileys (Node) | menunggu review | — |
 | T15 | Tanda Terima Barang Servis + Ringkasan Pembayaran (cetak) | menunggu review | — |
 | T14 | Laporan (Kepala Toko): ringkasan, ekspor CSV, cetak | menunggu review | — |
@@ -438,6 +440,14 @@
   - `npm run build` dan uji interaksi browser (termasuk uji POST pembayaran paralel sungguhan di browser) diserahkan ke orkestrator sesuai batasan task.
 
 
+## Review T16b (orkestrator)
+- `php artisan test` hijau (287 test, 3437 assertion), `pint` bersih, build sukses; hanya berkas tampilan/JS yang berubah (tanpa backend); audit Gemini 21 perintah, tanpa pelanggaran.
+- **Uji regresi penuh** semua suite E2E T03–T15 dijalankan ulang (DB test di-reset per suite). Dua masalah nyata ditemukan & dikoreksi orkestrator:
+  1. **Galat konsol "Transition was aborted…" di hampir setiap navigasi** (View Transitions lintas dokumen dibatalkan browser). Penjaga promise inline di `<head>` mengurangi tapi tidak menghilangkan → transisi lintas dokumen dimatikan, animasi geser memakai WAAPI (D-17). Diuji: ±25 navigasi ×2 → **0 galat**.
+  2. **Galat Alpine `url/note is not defined`**: salinan "ghost" untuk animasi morph (`morph.js`) membawa atribut Alpine dan dievaluasi tanpa scope → ditandai `x-ignore` + `x-data` dihapus.
+- Hasil akhir regresi: T03 28/28, T04 17/17, T08 28/28, T10 29/29, T11 37/37, T15 12/12, T07 48/49, T09 38/39, T14 21/22, T05 24/26, T06 34/39 — **semua ✖ tersisa sudah dibuktikan sebagai kekeliruan skrip tes** (baris skeleton tersembunyi ikut terhitung, panel Approval kini anchor-bubble, regex peka huruf/uppercase CSS, data seed acak `estimated_cost`, POST Teknisi dialihkan gerbang `office`, artefak uploader/berkas T06). Skrip T13 rusak karena dipotong orkestrator (dashboard diverifikasi lewat web-check).
+- `web-check` kepala/admin1/teknisi1 × 8 halaman (dashboard, tiket, intake, detail, pelanggan, laporan, pengaturan, profil) desktop+mobile: `HASIL: LULUS (0 peringatan)` ×3.
+
 ## Review T16 (orkestrator)
 - `php artisan test` hijau (279 test, 3310 assertion), `pint` bersih, build sukses; audit Gemini 18 perintah, tanpa pelanggaran.
 - **Sidecar** dipasang orkestrator (`npm install` di `sidecar/wa`, `baileys@7.0.1`) dan dijalankan: tanpa token → 401; `/connect` → server WhatsApp sungguhan mengirim QR penautan.
@@ -670,3 +680,46 @@
 - **Catatan / hal yang belum/perlu diverifikasi orkestrator:**
   - `npm install` dan pengujian runtime sidecar `sidecar/wa/server.mjs` (serta `npm run build` dan uji browser interaktif) diserahkan ke orkestrator sesuai batasan task (tidak menjalankan `npm`/`node`).
   - `enqueueTicketMessage` mengikuti perilaku `_ref/store.ts` (hanya mengantrekan otomatis saat `wa_notify=true` dan `wa_settings.auto_send=true`, sehingga saat `auto_send=false` pesan tahap tiket tampil sebagai "Tidak terkirim" di Detail Tiket dan dapat disusulkan manual via "Kirim sekarang"); saat `WHATSAPP_ENABLED=false`, seluruh pesan yang masuk antrean tetap tercatat tanpa pernah dikirim ke sidecar.
+
+
+## Laporan T16b (pelaksana)
+- **Yang dibuat:**
+  - **Modul JS UI (`resources/js/ui/`):**
+    - `spring.js` — simulasi pegas SwiftUI (`springTrack`), helper easing/tween/sampling, serta deteksi `prefers-reduced-motion`.
+    - `morph.js` — FLIP `clip-path` + pegas lebar/tinggi terpisah (`morphPanel`), denyut jeli tombol jangkar (`anchorJelly`), ghost close untuk popover native (`playPopoverCloseGhost`), serta animasi gelembung modal (`setupBubbleSource`, `pickBubbleSource`, `bubbleOpen`, `bubbleClose`).
+    - `anchor-bubble.js` — komponen Alpine `anchorBubble` (semua properti berprefiks `ab*` agar bebas bentrok scope): di layar lebar (`> 640px`) mengembang dari tombol hero memakai `morphPanel` dengan kepala pil identik tombol pembuka, menutup dengan efek terisap + `anchorJelly`, menghormati `dialog[open]`/`.custom-select-menu`/`.custom-date-popover` pada klik luar/Escape; di layar sempit (`<= 640px`) dan fallback tanpa JS tetap menjadi modal biasa dengan satu salinan DOM form/konten.
+    - `custom-select.js` — komponen Alpine `customSelect` (prefiks `cs*`) membungkus `<select>` asli sebagai sumber nilai tunggal, sinkron dua arah (`change`/`input`, `MutationObserver` untuk `disabled`/`aria-invalid`/teks `<option>`, serta `x-effect` saat `x-model` dipakai), navigasi keyboard lengkap (`↑↓`, `Home`, `End`, `Enter`, `Spasi`, `Esc`, `Tab`, ketik-cari), portal ke `closest('dialog') || document.body`, dan animasi island/morph.
+    - `date-picker.js` — komponen Alpine `customDatePicker` (prefiks `dp*`) dan `dateRangeFilter` membungkus `<input type="date">` asli (`YYYY-MM-DD`), kalender berbahasa Indonesia dengan **Senin sebagai awal minggu**, navigasi keyboard grid (`←→↑↓`, `Home`, `End`, `PageUp`, `PageDown`, `Esc`), tombol `Hari ini` & `Hapus`, animasi geser bulan + morph, serta preset periode (`Periode`, `Hari ini`, `Kemarin`, `7 hari terakhir`, `30 hari terakhir`, `Bulan ini`, `Pilih tanggal sendiri…`).
+    - `page-slide.js` — dukungan `data-page-slide="push|pop"` untuk navigasi ke/dari Detail Tiket menggunakan Cross-Document View Transitions API (`pageswap`/`pagereveal` + `sessionStorage`) serta fallback halus WAAPI, menghormati `prefers-reduced-motion`.
+    - `press-bounce.js` — efek tekan & pantul kenyal tombol lewat properti CSS `scale` (mouse, sentuh, dan keyboard), menghormati `prefers-reduced-motion` dan `[data-no-bounce]`.
+    - `scrollbar.js` — autohide scrollbar (`data-scrolling`) dan pil overlay `.page-scroll-thumb` di layar sempit (`<= 900px`).
+    - `resources/js/app.js` — mengimpor seluruh modul `ui/*`, memasang bubble open/close ke `modalLayer`, `confirmDialogLayer`, dan `photoLightbox`, memasang morph open/close ke `profileMenu`, meningkatkan `sidebarBubble` + menambahkan `mobileBottomNav` (luncuran & jeli lintas halaman via `sessionStorage`), menambahkan `filterableTable` (skeleton tabel saat filter memuat ulang), dan memakai `navigateWithPageSlide` di `clickableTable`.
+  - **Komponen Blade & CSS:**
+    - Baru: `resources/views/components/select.blade.php` (`<x-select>`), `resources/views/components/date-picker.blade.php` (`<x-date-picker>`), `resources/views/components/date-range-filter.blade.php` (`<x-date-range-filter>`), `resources/views/components/anchor-bubble.blade.php` (`<x-anchor-bubble>`).
+    - Diperbarui: `resources/views/components/data-table.blade.php` (prop opt-in `:filter-skeleton="true"`), `resources/views/layouts/app.blade.php` (`sidebarBubble` & `mobileBottomNav`), `resources/views/dev/ui.blade.php` (pratinjau `<x-select>`, `<x-date-picker>`, `<x-date-range-filter>`).
+    - `resources/css/app.css` — append-only blok `/* === T16b tambahan === */` (+86 baris, 0 hapus, tanpa warna hex baru): `@view-transition { navigation: auto; }`, penyembunyian visual `.custom-select-native`/`.custom-date-native` khusus saat `.is-enhanced`, `.anchor-bubble-host` & `.anchor-bubble-head.is-wa`, serta keselarasan tinggi filter laporan.
+  - **Daftar halaman/partial yang `<select>` & `<input type="date">`-nya sudah diganti (100% — 0 elemen mentah tersisa di luar komponen):**
+    1. `resources/views/services/index.blade.php` — filter periode (`<x-date-range-filter>`), status, teknisi, pembayaran (`<x-select>`), plus `:filter-skeleton="true"` & `data-page-slide="push"`.
+    2. `resources/views/services/_intake-form.blade.php` (dipakai di `/services/new`, modal intake `/services`, dan modal intake `/dashboard`) — jenis perangkat, jenis servis, teknisi (termasuk mode Claim Garansi dinamis), serta estimasi selesai (`<x-date-picker>`).
+    3. `resources/views/services/partials/_approval-modal.blade.php` — keputusan approval (`<x-select>`) + panel di-upgrade ke `<x-anchor-bubble tone="brand">`.
+    4. `resources/views/services/partials/_whatsapp-contact-modal.blade.php` — panel di-upgrade ke `<x-anchor-bubble tone="wa">`.
+    5. `resources/views/services/partials/_tracking-qr-modal.blade.php` — panel di-upgrade ke `<x-anchor-bubble tone="light">`.
+    6. `resources/views/services/partials/_payment-modal.blade.php` — jenis pembayaran & metode pembayaran (`<x-select>`).
+    7. `resources/views/services/partials/_component-wait-modal.blade.php` — satuan durasi menunggu (`<x-select>`).
+    8. `resources/views/services/partials/_activity-modal.blade.php` — satuan durasi pengerjaan (`<x-select>`).
+    9. `resources/views/services/partials/_sidebar.blade.php` — status manual admin & teknisi tujuan alih tiket (`<x-select>`).
+    10. `resources/views/reports/index.blade.php` — filter periode (`<x-date-range-filter>`), status, teknisi (`<x-select>`), plus `:filter-skeleton="true"` & `data-page-slide="push"`.
+    11. `resources/views/users/index.blade.php` — role & status aktif pengguna (`<x-select>`).
+    12. `resources/views/devices/index.blade.php` — pilihan pelanggan perangkat (`<x-select>`) & `data-page-slide="push"`.
+    13. `resources/views/settings/index.blade.php` — tidak memiliki `<select>`/`<input type="date">`; ditambahkan `data-page-slide="push"` pada tautan tiket.
+    14. `resources/views/services/show.blade.php`, `resources/views/dashboard/{office,technician}.blade.php`, `resources/views/customers/index.blade.php` — `data-bubble-trigger` pada 3 tombol hero (WhatsApp, QR Tracking, Approval) serta `data-page-slide="push|pop"`.
+  - **Tanpa perubahan** pada controller, service, model, migration, route, `.env`, maupun paket composer/npm.
+  - **Test:** `tests/Unit/UiInteractiveComponentsTest.php` (5 unit test komponen Blade) dan `tests/Feature/UiPolishParityTest.php` (3 feature test: status 200 semua halaman utama per peran, verifikasi markup native + ARIA + hook interaktif, serta paritas POST intake, GET filter, POST alih tiket, dan POST pembayaran).
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (287 tests, 287 passed, 3437 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `git diff --stat resources/css/app.css` → **LULUS** (+86 insertions, 0 deletions, append-only).
+  - `grep -rnE '<select|type="date"' resources/views` → hanya 2 temuan, tepat di `resources/views/components/select.blade.php` dan `resources/views/components/date-picker.blade.php`.
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/components/{select,date-picker,date-range-filter,anchor-bubble}.blade.php` → **0 temuan**.
+- **Catatan / hal yang belum/perlu diverifikasi orkestrator:**
+  - `npm run build` dan verifikasi visual/interaksi browser sungguhan (animasi morph CustomSelect/DatePicker/AnchorBubble/profil, keyboard nav, slide View Transitions, mobile bottom-nav jelly, dan fallback tanpa JS) diserahkan ke orkestrator sesuai batasan task (tidak menjalankan `npm` / `php artisan serve`).

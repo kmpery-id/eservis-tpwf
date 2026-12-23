@@ -24,7 +24,7 @@
                 ]" />
                 <h2>Detail Tiket</h2>
             </div>
-            <a class="icon-button" href="{{ $backUrl }}" title="Kembali">
+            <a class="icon-button" data-page-slide="pop" href="{{ $backUrl }}" title="Kembali">
                 <x-icon name="ArrowLeft" :size="17" />
                 Kembali
             </a>
@@ -91,6 +91,7 @@
                             aria-controls="wa-contact-modal"
                             aria-haspopup="dialog"
                             class="whatsapp-button icon-button"
+                            data-bubble-trigger="wa-contact-modal"
                             type="button"
                             @click="$dispatch('open-modal', 'wa-contact-modal')"
                         >
@@ -110,6 +111,7 @@
                             aria-controls="tracking-qr-modal"
                             aria-haspopup="dialog"
                             class="secondary-button icon-button"
+                            data-bubble-trigger="tracking-qr-modal"
                             type="button"
                             @click="$dispatch('open-modal', 'tracking-qr-modal')"
                         >
@@ -121,6 +123,7 @@
                                 aria-controls="approval-modal"
                                 aria-haspopup="dialog"
                                 class="primary-button icon-button"
+                                data-bubble-trigger="approval-modal"
                                 type="button"
                                 @click="$dispatch('open-modal', 'approval-modal')"
                             >

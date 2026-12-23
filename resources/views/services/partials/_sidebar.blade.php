@@ -42,6 +42,16 @@
         ? ''
         : (string) old('technician_id', '');
     $initialReason = (string) old('reason', '');
+
+    $manualStatusSelectOptions = ['' => 'Action administratif'];
+    foreach ($manualStatuses as $manualStatus) {
+        $manualStatusSelectOptions[$manualStatus->value] = StatusLabel::text($manualStatus);
+    }
+
+    $transferTechnicianOptions = ['' => '-- Pilih Teknisi --'];
+    foreach ($technicians as $technician) {
+        $transferTechnicianOptions[(string) $technician->id] = $technician->name;
+    }
 @endphp
 
 <aside class="panel ticket-action-panel">
@@ -72,19 +82,13 @@
                     @endif
 
                     <label>Status Baru
-                        <select
+                        <x-select
                             aria-label="Status baru"
                             name="status"
+                            :options="$manualStatusSelectOptions"
+                            :value="$initialManualStatus"
                             x-model="status"
-                        >
-                            <option value="">Action administratif</option>
-                            @foreach ($manualStatuses as $manualStatus)
-                                <option
-                                    value="{{ $manualStatus->value }}"
-                                    @selected($initialManualStatus === $manualStatus->value)
-                                >{{ StatusLabel::text($manualStatus) }}</option>
-                            @endforeach
-                        </select>
+                        />
                     </label>
 
                     <label>Catatan
@@ -312,20 +316,15 @@
 
                 <label x-show="transferType === 'TECHNICIAN'" @if ($initialTransferType === TicketAssignmentService::TRANSFER_WARRANTY_CLAIM) x-cloak @endif>
                     Teknisi
-                    <select
+                    <x-select
                         aria-label="Teknisi tujuan"
                         name="technician_id"
+                        :options="$transferTechnicianOptions"
+                        :value="$initialTechnicianId"
+                        :disabled="$initialTransferType !== TicketAssignmentService::TRANSFER_TECHNICIAN"
                         x-model="technicianId"
-                        :disabled="transferType !== 'TECHNICIAN'"
-                    >
-                        <option value="">-- Pilih Teknisi --</option>
-                        @foreach ($technicians as $technician)
-                            <option
-                                value="{{ $technician->id }}"
-                                @selected($initialTechnicianId === (string) $technician->id)
-                            >{{ $technician->name }}</option>
-                        @endforeach
-                    </select>
+                        x-bind:disabled="transferType !== 'TECHNICIAN'"
+                    />
                 </label>
 
                 <label>

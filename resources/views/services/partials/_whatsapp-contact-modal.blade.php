@@ -10,11 +10,19 @@
     $recentContactMessages = $waContactMessages->slice(-3)->reverse()->values();
 @endphp
 
-<x-modal
+<x-anchor-bubble
     eyebrow="WhatsApp"
     id="wa-contact-modal"
     name="wa-contact-modal"
     title="Pesan Konfirmasi Pelanggan"
+    tone="wa"
+    :max-width="560"
+    panel-class="wa-bubble"
+    body-class="wa-bubble-body"
+    pill-icon="MessageCircle"
+    pill-label="WhatsApp"
+    pill-class="whatsapp-button icon-button"
+    close-label="Tutup pesan konfirmasi"
     :open="$openWaContactModal"
 >
     <div
@@ -143,4 +151,4 @@
             </ul>
         @endif
     </div>
-</x-modal>
+</x-anchor-bubble>

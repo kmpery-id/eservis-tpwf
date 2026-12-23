@@ -2,9 +2,28 @@ import '@fontsource-variable/ibm-plex-sans';
 import '@fontsource/ibm-plex-sans-condensed/600.css';
 import '@fontsource/ibm-plex-sans-condensed/700.css';
 import Alpine from 'alpinejs';
+import { registerAnchorBubble } from './ui/anchor-bubble';
+import { registerCustomSelect } from './ui/custom-select';
+import { inferPeriodMode, periodPresetRange, registerDatePicker } from './ui/date-picker';
+import {
+    anchorJelly,
+    bubbleClose,
+    bubbleOpen,
+    morphPanel,
+    pickBubbleSource,
+    playPopoverCloseGhost,
+    setupBubbleSource,
+} from './ui/morph';
+import { navigateWithPageSlide, setupPageSlide } from './ui/page-slide';
+import { setupPressBounce } from './ui/press-bounce';
+import { setupScrollbarAutohide } from './ui/scrollbar';
+import { prefersReducedMotion } from './ui/spring';
 
 const supportsPopover =
     typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype;
+
+const MODAL_PANEL_SEL = '.intake-modal, .photo-lightbox-content, .receipt-sheet-preview';
+const MODAL_BACKDROP_SEL = '.intake-modal-backdrop, .photo-lightbox, .receipt-preview';
 
 const RATING_LABELS = {
     1: 'Sangat kurang',
@@ -15,9 +34,27 @@ const RATING_LABELS = {
 };
 
 function syncModalScrollLock() {
-    const hasOpenModal = document.querySelector('dialog.modal-layer[open]') !== null;
+    const hasOpenModal =
+        document.querySelector('dialog.modal-layer[open]') !== null ||
+        document.querySelector('.anchor-bubble-host.is-modal-mode.is-open') !== null;
     document.documentElement.classList.toggle('modal-open', hasOpenModal);
 }
+
+function getBubbleCloseContainer(closingDialog) {
+    const others = Array.from(document.querySelectorAll('dialog[open]')).filter(
+        (d) => d !== closingDialog,
+    );
+    return others[others.length - 1] || document.body;
+}
+
+setupBubbleSource();
+setupPageSlide();
+setupPressBounce();
+setupScrollbarAutohide();
+
+registerAnchorBubble(Alpine);
+registerCustomSelect(Alpine);
+registerDatePicker(Alpine);
 
 function csrfToken() {
     return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -118,6 +155,8 @@ Alpine.data('modalLayer', ({ name = null, closeable = true, initialOpen = false 
     closeable,
     open: false,
     _previouslyFocused: null,
+    _bubbleSource: null,
+    _openedAt: 0,
 
     init() {
         const dialog = this.$refs.dialog;
@@ -163,6 +202,8 @@ Alpine.data('modalLayer', ({ name = null, closeable = true, initialOpen = false 
             document.activeElement instanceof HTMLElement
                 ? document.activeElement
                 : null;
+        this._bubbleSource = pickBubbleSource(this._previouslyFocused);
+        this._openedAt = performance.now();
 
         if (dialog.open && !dialog.matches(':modal')) {
             dialog.close();
@@ -178,6 +219,12 @@ Alpine.data('modalLayer', ({ name = null, closeable = true, initialOpen = false 
 
         syncModalScrollLock();
 
+        const panel = dialog.querySelector(MODAL_PANEL_SEL);
+        const backdrop = dialog.querySelector(MODAL_BACKDROP_SEL);
+        if (panel instanceof HTMLElement) {
+            bubbleOpen(panel, backdrop instanceof HTMLElement ? backdrop : null, this._bubbleSource);
+        }
+
         requestAnimationFrame(() => {
             const initial = dialog.querySelector('[data-autofocus]');
             (initial || dialog).focus({ preventScroll: true });
@@ -187,6 +234,16 @@ Alpine.data('modalLayer', ({ name = null, closeable = true, initialOpen = false 
     _closeDialog() {
         const dialog = this.$refs.dialog;
         if (dialog && dialog.open) {
+            const layer =
+                dialog.querySelector(MODAL_BACKDROP_SEL) || dialog.querySelector(MODAL_PANEL_SEL);
+            if (layer instanceof HTMLElement && performance.now() - this._openedAt > 80) {
+                bubbleClose(
+                    layer,
+                    MODAL_PANEL_SEL,
+                    this._bubbleSource,
+                    getBubbleCloseContainer(dialog),
+                );
+            }
             dialog.close();
         }
 
@@ -196,11 +253,14 @@ Alpine.data('modalLayer', ({ name = null, closeable = true, initialOpen = false 
             this._previouslyFocused.focus({ preventScroll: true });
         }
         this._previouslyFocused = null;
+        this._bubbleSource = null;
     },
 }));
 
 Alpine.data('confirmDialogLayer', () => ({
     _previouslyFocused: null,
+    _bubbleSource: null,
+    _openedAt: 0,
 
     init() {
         const dialog = this.$refs.dialog;
@@ -232,6 +292,8 @@ Alpine.data('confirmDialogLayer', () => ({
             document.activeElement instanceof HTMLElement
                 ? document.activeElement
                 : null;
+        this._bubbleSource = pickBubbleSource(this._previouslyFocused);
+        this._openedAt = performance.now();
 
         if (dialog.open && !dialog.matches(':modal')) {
             dialog.close();
@@ -247,6 +309,12 @@ Alpine.data('confirmDialogLayer', () => ({
 
         syncModalScrollLock();
 
+        const panel = dialog.querySelector(MODAL_PANEL_SEL);
+        const backdrop = dialog.querySelector(MODAL_BACKDROP_SEL);
+        if (panel instanceof HTMLElement) {
+            bubbleOpen(panel, backdrop instanceof HTMLElement ? backdrop : null, this._bubbleSource);
+        }
+
         requestAnimationFrame(() => {
             const initial = dialog.querySelector('[data-autofocus]');
             (initial || dialog).focus({ preventScroll: true });
@@ -256,6 +324,16 @@ Alpine.data('confirmDialogLayer', () => ({
     _closeDialog() {
         const dialog = this.$refs.dialog;
         if (dialog && dialog.open) {
+            const layer =
+                dialog.querySelector(MODAL_BACKDROP_SEL) || dialog.querySelector(MODAL_PANEL_SEL);
+            if (layer instanceof HTMLElement && performance.now() - this._openedAt > 80) {
+                bubbleClose(
+                    layer,
+                    MODAL_PANEL_SEL,
+                    this._bubbleSource,
+                    getBubbleCloseContainer(dialog),
+                );
+            }
             dialog.close();
         }
 
@@ -265,6 +343,7 @@ Alpine.data('confirmDialogLayer', () => ({
             this._previouslyFocused.focus({ preventScroll: true });
         }
         this._previouslyFocused = null;
+        this._bubbleSource = null;
     },
 }));
 
@@ -285,7 +364,7 @@ Alpine.data('profileMenu', () => ({
 
         popover.addEventListener('beforetoggle', (event) => {
             if (event.newState !== 'open') {
-                delete trigger.dataset.island;
+                playPopoverCloseGhost(popover, trigger, 'profile-menu-ghost');
                 return;
             }
 
@@ -306,8 +385,8 @@ Alpine.data('profileMenu', () => ({
 
         popover.addEventListener('toggle', (event) => {
             this.open = event.newState === 'open';
-            if (!this.open) {
-                delete trigger.dataset.island;
+            if (this.open) {
+                morphPanel(popover, trigger, 'open');
             }
         });
 
@@ -327,6 +406,7 @@ Alpine.data('profileMenu', () => ({
 
     toggle() {
         const popover = this.$refs.popover;
+        const trigger = this.$refs.trigger;
         if (this.supportsPopover && popover) {
             if (popover.matches(':popover-open')) {
                 popover.hidePopover();
@@ -336,23 +416,45 @@ Alpine.data('profileMenu', () => ({
             return;
         }
 
-        this.open = !this.open;
+        const nextOpen = !this.open;
+        this.open = nextOpen;
+        if (popover && trigger) {
+            if (nextOpen) {
+                trigger.dataset.island = 'true';
+                this.$nextTick(() => morphPanel(popover, trigger, 'open'));
+            } else {
+                delete trigger.dataset.island;
+                anchorJelly(trigger);
+            }
+        }
     },
 
     close() {
         const popover = this.$refs.popover;
+        const trigger = this.$refs.trigger;
         if (this.supportsPopover && popover && popover.matches(':popover-open')) {
             popover.hidePopover();
         }
         this.open = false;
+        if (!this.supportsPopover && trigger) {
+            delete trigger.dataset.island;
+        }
     },
 
     closeFallback() {
-        if (!this.supportsPopover) {
+        if (!this.supportsPopover && this.open) {
             this.open = false;
+            const trigger = this.$refs.trigger;
+            if (trigger) {
+                delete trigger.dataset.island;
+                anchorJelly(trigger);
+            }
         }
     },
 }));
+
+const SIDEBAR_BUBBLE_KEY = 'eservis:sidebar-bubble';
+const BOTTOM_NAV_KEY = 'eservis:bottom-nav';
 
 Alpine.data('sidebarBubble', () => ({
     visible: false,
@@ -360,6 +462,7 @@ Alpine.data('sidebarBubble', () => ({
     left: 0,
     width: 0,
     height: 0,
+    _activeKey: '',
     _observer: null,
     _onResize: null,
 
@@ -377,7 +480,7 @@ Alpine.data('sidebarBubble', () => ({
         window.addEventListener('resize', this._onResize);
 
         this.$nextTick(() => {
-            this.update();
+            this._initWithGlide();
             if (typeof ResizeObserver !== 'undefined' && this.$refs.nav) {
                 this._observer = new ResizeObserver(() => this.update());
                 this._observer.observe(this.$refs.nav);
@@ -394,6 +497,129 @@ Alpine.data('sidebarBubble', () => ({
         }
     },
 
+    _measureItem(item) {
+        const nav = this.$refs.nav;
+        if (!nav || !item) {
+            return null;
+        }
+        const navRect = nav.getBoundingClientRect();
+        const itemRect = item.getBoundingClientRect();
+        return {
+            height: itemRect.height,
+            left: itemRect.left - navRect.left,
+            top: itemRect.top - navRect.top + nav.scrollTop,
+            width: itemRect.width,
+            key: item.dataset.sidebarKey || item.getAttribute('href') || item.textContent?.trim() || '',
+        };
+    },
+
+    _replayJelly() {
+        const jelly = this.$refs.jelly;
+        if (!(jelly instanceof HTMLElement) || prefersReducedMotion()) {
+            return;
+        }
+        jelly.style.animation = 'none';
+        void jelly.offsetWidth;
+        jelly.style.animation = '';
+    },
+
+    _initWithGlide() {
+        const nav = this.$refs.nav;
+        if (!nav) {
+            return;
+        }
+        const activeItem = nav.querySelector('[data-active-sidebar="true"]');
+        const target = this._measureItem(activeItem);
+        if (!target || target.width <= 0 || target.height <= 0) {
+            this.visible = false;
+            return;
+        }
+
+        let prev = null;
+        try {
+            const raw = sessionStorage.getItem(SIDEBAR_BUBBLE_KEY);
+            sessionStorage.removeItem(SIDEBAR_BUBBLE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && Date.now() - Number(parsed.at || 0) < 3000) {
+                    prev = parsed;
+                }
+            }
+        } catch {
+            prev = null;
+        }
+
+        const bubble = this.$refs.bubble;
+        if (
+            prev &&
+            prev.key !== target.key &&
+            !prefersReducedMotion() &&
+            bubble instanceof HTMLElement
+        ) {
+            bubble.style.transition = 'none';
+            this.height = Number(prev.height) || target.height;
+            this.left = Number(prev.left) || target.left;
+            this.top = Number(prev.top) || target.top;
+            this.width = Number(prev.width) || target.width;
+            this.visible = true;
+            this._activeKey = target.key;
+
+            this.$nextTick(() => {
+                void bubble.offsetWidth;
+                bubble.style.transition = '';
+                this.height = target.height;
+                this.left = target.left;
+                this.top = target.top;
+                this.width = target.width;
+                this._replayJelly();
+            });
+            return;
+        }
+
+        this.height = target.height;
+        this.left = target.left;
+        this.top = target.top;
+        this.width = target.width;
+        this._activeKey = target.key;
+        this.visible = true;
+    },
+
+    rememberForNav(event) {
+        if (!this.visible) {
+            return;
+        }
+        try {
+            sessionStorage.setItem(
+                SIDEBAR_BUBBLE_KEY,
+                JSON.stringify({
+                    top: this.top,
+                    left: this.left,
+                    width: this.width,
+                    height: this.height,
+                    key: this._activeKey,
+                    at: Date.now(),
+                }),
+            );
+        } catch {
+            // Abaikan jika sessionStorage tidak tersedia.
+        }
+
+        const link = event?.currentTarget;
+        if (link instanceof HTMLElement && !prefersReducedMotion()) {
+            const targetEl = link.closest('.sidebar-dropdown')
+                ? link.closest('.sidebar-dropdown').querySelector('summary')
+                : link;
+            const next = this._measureItem(targetEl);
+            if (next && next.width > 0 && next.height > 0 && next.key !== this._activeKey) {
+                this.height = next.height;
+                this.left = next.left;
+                this.top = next.top;
+                this.width = next.width;
+                this._replayJelly();
+            }
+        }
+    },
+
     update() {
         const nav = this.$refs.nav;
         if (!nav) {
@@ -401,19 +627,144 @@ Alpine.data('sidebarBubble', () => ({
         }
 
         const activeItem = nav.querySelector('[data-active-sidebar="true"]');
-        if (!activeItem) {
+        const target = this._measureItem(activeItem);
+        if (!target || target.width <= 0 || target.height <= 0) {
             this.visible = false;
             return;
         }
 
-        const navRect = nav.getBoundingClientRect();
-        const itemRect = activeItem.getBoundingClientRect();
+        this.height = target.height;
+        this.left = target.left;
+        this.top = target.top;
+        this.width = target.width;
+        this._activeKey = target.key;
+        this.visible = true;
+    },
+}));
 
-        this.height = itemRect.height;
-        this.left = itemRect.left - navRect.left;
-        this.top = itemRect.top - navRect.top + nav.scrollTop;
-        this.width = itemRect.width;
-        this.visible = this.width > 0 && this.height > 0;
+Alpine.data('mobileBottomNav', ({ activeIndex = -1, count = 2 } = {}) => ({
+    navActiveIndex: Number(activeIndex),
+    navCount: Math.max(1, Number(count) || 1),
+
+    init() {
+        const nav = this.$el;
+        const indicator = this.$refs.indicator;
+        const jelly = this.$refs.jelly;
+        if (!(nav instanceof HTMLElement)) {
+            return;
+        }
+
+        let prev = null;
+        try {
+            const raw = sessionStorage.getItem(BOTTOM_NAV_KEY);
+            sessionStorage.removeItem(BOTTOM_NAV_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && Date.now() - Number(parsed.at || 0) < 3000) {
+                    prev = parsed;
+                }
+            }
+        } catch {
+            prev = null;
+        }
+
+        if (
+            prev &&
+            typeof prev.index === 'number' &&
+            prev.index >= 0 &&
+            this.navActiveIndex >= 0 &&
+            prev.index !== this.navActiveIndex &&
+            !prefersReducedMotion() &&
+            indicator instanceof HTMLElement
+        ) {
+            indicator.style.transition = 'none';
+            nav.style.setProperty('--nav-i', String(prev.index));
+            void indicator.offsetWidth;
+            indicator.style.transition = '';
+            nav.style.setProperty('--nav-i', String(this.navActiveIndex));
+
+            if (jelly instanceof HTMLElement) {
+                jelly.style.animation = 'none';
+                void jelly.offsetWidth;
+                jelly.style.animation = '';
+            }
+
+            this._pulseNav(this.navActiveIndex);
+        }
+    },
+
+    _pulseNav(index) {
+        const nav = this.$el;
+        if (!(nav instanceof HTMLElement) || typeof nav.animate !== 'function' || prefersReducedMotion()) {
+            return;
+        }
+        const originX = `${((Math.max(0, index) + 0.5) / this.navCount) * 100}%`;
+        nav.getAnimations().forEach((a) => a.cancel());
+        nav.animate(
+            [
+                { scale: '1 1', transformOrigin: `${originX} 50%` },
+                { scale: '1.018 0.972', transformOrigin: `${originX} 50%`, offset: 0.22 },
+                { scale: '0.994 1.01', transformOrigin: `${originX} 50%`, offset: 0.5 },
+                { scale: '1.003 0.998', transformOrigin: `${originX} 50%`, offset: 0.76 },
+                { scale: '1 1', transformOrigin: `${originX} 50%` },
+            ],
+            { duration: 560, easing: 'cubic-bezier(0.22, 0.9, 0.3, 1)' },
+        );
+    },
+
+    onSelect(index) {
+        const nav = this.$el;
+        try {
+            sessionStorage.setItem(
+                BOTTOM_NAV_KEY,
+                JSON.stringify({ index: this.navActiveIndex, at: Date.now() }),
+            );
+        } catch {
+            // Abaikan jika sessionStorage tidak tersedia.
+        }
+        if (nav instanceof HTMLElement && index !== this.navActiveIndex && !prefersReducedMotion()) {
+            nav.style.setProperty('--nav-i', String(index));
+            if (index === 0) {
+                nav.dataset.edge = 'start';
+            } else if (index === this.navCount - 1) {
+                nav.dataset.edge = 'end';
+            } else {
+                delete nav.dataset.edge;
+            }
+            const jelly = this.$refs.jelly;
+            if (jelly instanceof HTMLElement) {
+                jelly.style.animation = 'none';
+                void jelly.offsetWidth;
+                jelly.style.animation = '';
+            }
+            this._pulseNav(index);
+        }
+    },
+}));
+
+Alpine.data('filterableTable', () => ({
+    tableLoading: false,
+    _onLoading: null,
+    _onPageShow: null,
+
+    init() {
+        this._onLoading = () => {
+            this.tableLoading = true;
+        };
+        this._onPageShow = () => {
+            this.tableLoading = false;
+        };
+        window.addEventListener('table-filter-loading', this._onLoading);
+        window.addEventListener('pageshow', this._onPageShow);
+    },
+
+    destroy() {
+        if (this._onLoading) {
+            window.removeEventListener('table-filter-loading', this._onLoading);
+        }
+        if (this._onPageShow) {
+            window.removeEventListener('pageshow', this._onPageShow);
+        }
     },
 }));
 
@@ -1150,40 +1501,6 @@ Alpine.data('intakeForm', ({
     },
 }));
 
-function formatInputDate(date) {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-}
-
-function periodPresetRange(mode) {
-    const today = new Date();
-    const fromDate = new Date(today);
-    if (mode === 'yesterday') {
-        fromDate.setDate(today.getDate() - 1);
-        const yesterday = formatInputDate(fromDate);
-        return { from: yesterday, to: yesterday };
-    }
-    if (mode === 'last7') fromDate.setDate(today.getDate() - 6);
-    if (mode === 'last30') fromDate.setDate(today.getDate() - 29);
-    if (mode === 'thisMonth') fromDate.setDate(1);
-    return { from: formatInputDate(fromDate), to: formatInputDate(today) };
-}
-
-function inferPeriodMode(dateFrom, dateTo) {
-    if (!dateFrom && !dateTo) {
-        return 'all';
-    }
-    const presets = ['today', 'yesterday', 'last7', 'last30', 'thisMonth'];
-    return (
-        presets.find((mode) => {
-            const range = periodPresetRange(mode);
-            return dateFrom === range.from && dateTo === range.to;
-        }) || 'custom'
-    );
-}
-
 Alpine.data('serviceFilterBar', ({
     baseUrl = '/services',
     isOffice = false,
@@ -1314,6 +1631,7 @@ Alpine.data('serviceFilterBar', ({
         }
 
         const qs = params.toString();
+        window.dispatchEvent(new CustomEvent('table-filter-loading'));
         window.location.assign(qs ? `${this.baseUrl}?${qs}` : this.baseUrl);
     },
 }));
@@ -1336,7 +1654,7 @@ Alpine.data('clickableTable', () => ({
             window.open(href, '_blank', 'noopener');
             return;
         }
-        window.location.assign(href);
+        navigateWithPageSlide(href);
     },
 }));
 
@@ -1491,6 +1809,8 @@ Alpine.data('photoLightbox', () => ({
     url: '',
     note: '',
     _previouslyFocused: null,
+    _bubbleSource: null,
+    _openedAt: 0,
 
     init() {
         const dialog = this.$refs.dialog;
@@ -1523,6 +1843,8 @@ Alpine.data('photoLightbox', () => ({
             document.activeElement instanceof HTMLElement
                 ? document.activeElement
                 : null;
+        this._bubbleSource = pickBubbleSource(this._previouslyFocused);
+        this._openedAt = performance.now();
 
         if (dialog.open && !dialog.matches(':modal')) {
             dialog.close();
@@ -1538,6 +1860,12 @@ Alpine.data('photoLightbox', () => ({
 
         syncModalScrollLock();
 
+        const panel = dialog.querySelector(MODAL_PANEL_SEL);
+        const backdrop = dialog.querySelector(MODAL_BACKDROP_SEL);
+        if (panel instanceof HTMLElement) {
+            bubbleOpen(panel, backdrop instanceof HTMLElement ? backdrop : null, this._bubbleSource);
+        }
+
         requestAnimationFrame(() => {
             const initial = dialog.querySelector('[data-autofocus]');
             (initial || dialog).focus({ preventScroll: true });
@@ -1548,6 +1876,16 @@ Alpine.data('photoLightbox', () => ({
         this.open = false;
         const dialog = this.$refs.dialog;
         if (dialog && dialog.open) {
+            const layer =
+                dialog.querySelector(MODAL_BACKDROP_SEL) || dialog.querySelector(MODAL_PANEL_SEL);
+            if (layer instanceof HTMLElement && performance.now() - this._openedAt > 80) {
+                bubbleClose(
+                    layer,
+                    MODAL_PANEL_SEL,
+                    this._bubbleSource,
+                    getBubbleCloseContainer(dialog),
+                );
+            }
             dialog.close();
         }
 
@@ -1559,6 +1897,7 @@ Alpine.data('photoLightbox', () => ({
             this._previouslyFocused.focus({ preventScroll: true });
         }
         this._previouslyFocused = null;
+        this._bubbleSource = null;
     },
 }));
 
@@ -2333,6 +2672,7 @@ Alpine.data('reportFilterBar', ({
         }
 
         const qs = params.toString();
+        window.dispatchEvent(new CustomEvent('table-filter-loading'));
         window.location.assign(qs ? `${this.baseUrl}?${qs}` : this.baseUrl);
     },
 }));

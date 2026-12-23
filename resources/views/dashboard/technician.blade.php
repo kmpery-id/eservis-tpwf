@@ -145,14 +145,14 @@
                         @click="openRow($event, $el.dataset.href)"
                     >
                         <td>
-                            <a class="row-code-link" href="{{ $detailUrl }}">{{ $service->service_code }}</a>
+                            <a class="row-code-link" data-page-slide="push" href="{{ $detailUrl }}">{{ $service->service_code }}</a>
                         </td>
                         <td>{{ $service->customer_name }}</td>
                         <td>{{ $deviceLabel }}</td>
                         <td><x-status-badge :status="$service->status" /></td>
                         <td>{{ Format::dateText($service->updated_at ?? $service->received_at) }}</td>
                         <td>
-                            <a class="table-link" href="{{ $detailUrl }}">Lihat</a>
+                            <a class="table-link" data-page-slide="push" href="{{ $detailUrl }}">Lihat</a>
                         </td>
                     </tr>
                 @endforeach

@@ -343,7 +343,7 @@
                                         <strong>{{ $message['eventLabel'] }}</strong>
                                         @if ($message['serviceCode'])
                                             <div class="muted">
-                                                <a class="table-link" href="{{ route('services.show', $message['serviceId']) }}">
+                                                <a class="table-link" data-page-slide="push" href="{{ route('services.show', $message['serviceId']) }}">
                                                     {{ $message['serviceCode'] }}
                                                 </a>
                                             </div>

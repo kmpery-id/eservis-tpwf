@@ -15,6 +15,9 @@
         ?? $customerId
         ?? $customerOptions->first()?->id;
     $selectedCustomerId = (string) old('customer_id', $defaultCustomerId !== null ? (string) $defaultCustomerId : '');
+    $customerSelectOptions = $customerOptions->isEmpty()
+        ? ['' => 'Belum ada pelanggan']
+        : $customerOptions->mapWithKeys(fn ($customerOption): array => [(string) $customerOption->id => $customerOption->name])->all();
 @endphp
 
 @section('content')
@@ -44,20 +47,12 @@
                         @method('PUT')
                     @endif
 
-                    <select name="customer_id" aria-label="Pelanggan perangkat">
-                        @if ($customerOptions->isEmpty())
-                            <option value="">Belum ada pelanggan</option>
-                        @else
-                            @foreach ($customerOptions as $customerOption)
-                                <option
-                                    value="{{ $customerOption->id }}"
-                                    @selected($selectedCustomerId === (string) $customerOption->id)
-                                >
-                                    {{ $customerOption->name }}
-                                </option>
-                            @endforeach
-                        @endif
-                    </select>
+                    <x-select
+                        name="customer_id"
+                        aria-label="Pelanggan perangkat"
+                        :options="$customerSelectOptions"
+                        :value="$selectedCustomerId"
+                    />
 
                     <input
                         name="device_type"
@@ -178,7 +173,7 @@
                         <tr>
                             <td>
                                 {{-- TODO(T07): gunakan route('services.show', $service) setelah rute detail servis dibuat --}}
-                                <a class="row-code-link" href="{{ url('/services/' . $service->id) }}">
+                                <a class="row-code-link" data-page-slide="push" href="{{ url('/services/' . $service->id) }}">
                                     {{ $service->service_code }}
                                 </a>
                             </td>

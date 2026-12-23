@@ -19,15 +19,27 @@
     $initialApprovalNote = (string) old('note', '');
     $canSubmitApproval = $pendingItems->isNotEmpty() || $service->status === ServiceStatus::MENUNGGU_PERSETUJUAN;
     $pendingTotalFormatted = Format::rupiah($pendingServiceFeeTotal);
+    $decisionOptions = [
+        ApprovalStatus::APPROVED->value => 'Disetujui',
+        ApprovalStatus::REJECTED->value => 'Ditolak',
+        ApprovalStatus::REVISION_REQUESTED->value => 'Minta Revisi',
+    ];
 @endphp
 
-<x-modal
+<x-anchor-bubble
     id="approval-modal"
     name="approval-modal"
     title="Approval Pelanggan"
     :eyebrow="$service->service_code"
+    tone="brand"
     :brand-head="true"
-    size="approval-modal"
+    :max-width="1000"
+    panel-class="approval-bubble"
+    modal-size="approval-modal"
+    pill-icon="ClipboardCheck"
+    pill-label="Approval"
+    pill-class="primary-button icon-button"
+    close-label="Tutup approval pelanggan"
     :open="$openApprovalModal"
 >
     <div class="approval-modal-content">
@@ -105,16 +117,14 @@
             @endif
 
             <label>Keputusan
-                <select
+                <x-select
                     aria-label="Keputusan pelanggan"
                     name="status"
-                    data-autofocus
+                    :options="$decisionOptions"
+                    :value="$initialDecision"
+                    :autofocus="true"
                     x-model="decision"
-                >
-                    <option value="{{ ApprovalStatus::APPROVED->value }}" @selected($initialDecision === ApprovalStatus::APPROVED->value)>Disetujui</option>
-                    <option value="{{ ApprovalStatus::REJECTED->value }}" @selected($initialDecision === ApprovalStatus::REJECTED->value)>Ditolak</option>
-                    <option value="{{ ApprovalStatus::REVISION_REQUESTED->value }}" @selected($initialDecision === ApprovalStatus::REVISION_REQUESTED->value)>Minta Revisi</option>
-                </select>
+                />
             </label>
 
             <label>Catatan Komunikasi
@@ -175,4 +185,4 @@
             </x-data-table>
         </div>
     </div>
-</x-modal>
+</x-anchor-bubble>

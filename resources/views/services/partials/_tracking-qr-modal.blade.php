@@ -1,9 +1,16 @@
-<x-modal
+<x-anchor-bubble
     id="tracking-qr-modal"
     name="tracking-qr-modal"
     title="QR Tracking Pelanggan"
     :eyebrow="$service->service_code"
-    size="compact-modal"
+    tone="light"
+    :max-width="440"
+    panel-class="qr-bubble"
+    modal-size="compact-modal"
+    pill-icon="QrCode"
+    pill-label="QR Tracking"
+    pill-class="secondary-button icon-button"
+    close-label="Tutup QR tracking"
 >
     <div
         class="tracking-qr-modal-content"
@@ -47,4 +54,4 @@
             </a>
         </div>
     </div>
-</x-modal>
+</x-anchor-bubble>

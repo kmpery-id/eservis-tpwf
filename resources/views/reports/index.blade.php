@@ -16,6 +16,11 @@
     $resolutionAnswered = array_sum($reviewSummary['resolution']);
     $adminServiceAnswered = array_sum($reviewSummary['adminService']);
 
+    $technicianFilterOptions = ['' => 'Semua Teknisi'];
+    foreach ($technicians as $technician) {
+        $technicianFilterOptions[(string) $technician->id] = $technician->name;
+    }
+
     $exportLinks = [
         [
             'type' => ReportService::EXPORT_SERVICES,
@@ -107,87 +112,30 @@
                 })"
                 @submit.prevent="submitNow()"
             >
-                <div aria-label="Filter periode tanggal laporan" class="native-period-filter" role="group">
-                    <label class="native-period-preset">
-                        <select
-                            aria-label="Pilih periode laporan"
-                            x-model="periodMode"
-                            @change="selectPeriod(periodMode)"
-                        >
-                            <option value="all">Periode</option>
-                            <option value="today">Hari ini</option>
-                            <option value="yesterday">Kemarin</option>
-                            <option value="last7">7 hari terakhir</option>
-                            <option value="last30">30 hari terakhir</option>
-                            <option value="thisMonth">Bulan ini</option>
-                            <option value="custom">Pilih tanggal sendiri…</option>
-                        </select>
-                    </label>
+                <x-date-range-filter
+                    aria-label="Filter periode tanggal laporan"
+                    preset-aria-label="Pilih periode laporan"
+                    :date-from="$filters['dateFrom']"
+                    :date-to="$filters['dateTo']"
+                />
 
-                    <div class="native-date-range" x-show="periodMode === 'custom'">
-                        <label class="native-date-field">
-                            <span>Dari</span>
-                            <input
-                                aria-label="Tanggal mulai"
-                                name="dateFrom"
-                                type="date"
-                                value="{{ $filters['dateFrom'] }}"
-                                :max="dateTo || null"
-                                x-model="dateFrom"
-                                @change="applyNow()"
-                            >
-                        </label>
-                        <label class="native-date-field">
-                            <span>Sampai</span>
-                            <input
-                                aria-label="Tanggal akhir"
-                                name="dateTo"
-                                type="date"
-                                value="{{ $filters['dateTo'] }}"
-                                :min="dateFrom || null"
-                                x-model="dateTo"
-                                @change="applyNow()"
-                            >
-                        </label>
-                        <button
-                            aria-label="Reset periode tanggal"
-                            class="native-date-reset"
-                            title="Reset periode"
-                            type="button"
-                            :disabled="!dateFrom && !dateTo"
-                            @disabled($filters['dateFrom'] === '' && $filters['dateTo'] === '')
-                            @click="resetPeriod()"
-                        >
-                            <x-icon name="X" :size="14" />
-                        </button>
-                    </div>
-                </div>
-
-                <select
+                <x-select
                     aria-label="Filter status laporan"
                     name="status"
+                    :options="$statusOptions"
+                    :value="$filters['status']"
                     x-model="status"
                     @change="applyNow()"
-                >
-                    @foreach ($statusOptions as $value => $label)
-                        <option value="{{ $value }}" @selected($filters['status'] === $value)>{{ $label }}</option>
-                    @endforeach
-                </select>
+                />
 
-                <select
+                <x-select
                     aria-label="Filter teknisi laporan"
                     name="technicianId"
+                    :options="$technicianFilterOptions"
+                    :value="$filters['technicianId']"
                     x-model="technicianId"
                     @change="applyNow()"
-                >
-                    <option value="">Semua Teknisi</option>
-                    @foreach ($technicians as $technician)
-                        <option
-                            value="{{ $technician->id }}"
-                            @selected($filters['technicianId'] === (string) $technician->id)
-                        >{{ $technician->name }}</option>
-                    @endforeach
-                </select>
+                />
 
                 <div class="filter-actions">
                     @if ($hasActiveFilters)
@@ -287,6 +235,8 @@
             <x-data-table
                 :columns="['Kode Service', 'Tanggal Masuk', 'Pelanggan', 'Perangkat', 'Teknisi', 'Status', 'Pembayaran']"
                 :empty="$servicesPaginator->isEmpty()"
+                :filter-skeleton="true"
+                :skeleton-rows="6"
                 x-data="clickableTable()"
             >
                 @foreach ($servicesPaginator as $service)
@@ -303,7 +253,7 @@
                         @click="openRow($event, $el.dataset.href)"
                     >
                         <td>
-                            <a class="row-code-link report-code" href="{{ $detailUrl }}">{{ $service->service_code }}</a>
+                            <a class="row-code-link report-code" data-page-slide="push" href="{{ $detailUrl }}">{{ $service->service_code }}</a>
                         </td>
                         <td>{{ Format::dateText($service->received_at) }}</td>
                         <td>{{ $service->customer?->name ?? '-' }}</td>
@@ -361,6 +311,8 @@
             <x-data-table
                 :columns="['Kode Service', 'Pelanggan', 'Tanggal Pembayaran', 'Jenis', 'Metode', 'Nominal', 'Penerima']"
                 :empty="$paymentsPaginator->isEmpty()"
+                :filter-skeleton="true"
+                :skeleton-rows="5"
             >
                 @foreach ($paymentsPaginator as $payment)
                     @php
@@ -461,6 +413,8 @@
             <x-data-table
                 :columns="['Kode Service', 'Pelanggan', 'Teknisi', 'Rating', 'Masalah', 'Admin', 'Komentar', 'Tanggal']"
                 :empty="$reviewsPaginator->isEmpty()"
+                :filter-skeleton="true"
+                :skeleton-rows="5"
             >
                 @foreach ($reviewsPaginator as $review)
                     @php

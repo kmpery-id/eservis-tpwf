@@ -138,6 +138,33 @@
 
         <section class="panel">
             <div class="section-title">
+                <h2>CustomSelect, CustomDatePicker &amp; DateRangeFilter</h2>
+                <span class="muted">Kontrol progresif (tetap berfungsi tanpa JS)</span>
+            </div>
+            <div class="form-grid intake-grid intake-service-grid" style="margin-top: 10px;">
+                <label>CustomSelect
+                    <x-select
+                        name="demo_select"
+                        aria-label="Contoh pilihan"
+                        :options="['' => '-- Pilih Opsi --', 'LAPTOP' => 'Laptop', 'PC' => 'Komputer PC', 'PRINTER' => 'Printer']"
+                        value="LAPTOP"
+                    />
+                </label>
+                <label>CustomDatePicker
+                    <x-date-picker
+                        name="demo_date"
+                        aria-label="Contoh tanggal"
+                        value="2026-12-23"
+                    />
+                </label>
+                <label>DateRangeFilter
+                    <x-date-range-filter :standalone="true" />
+                </label>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="section-title">
                 <h2>Data Table &amp; Paginasi</h2>
                 <span class="muted">Contoh data fiktif</span>
             </div>

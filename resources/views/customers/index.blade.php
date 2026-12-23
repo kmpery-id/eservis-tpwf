@@ -181,7 +181,7 @@
                         <tr>
                             <td>
                                 {{-- TODO(T07): gunakan route('services.show', $service) setelah rute detail servis dibuat --}}
-                                <a class="row-code-link" href="{{ url('/services/' . $service->id) }}">
+                                <a class="row-code-link" data-page-slide="push" href="{{ url('/services/' . $service->id) }}">
                                     {{ $service->service_code }}
                                 </a>
                             </td>

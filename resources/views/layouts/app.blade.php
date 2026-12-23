@@ -52,6 +52,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@hasSection('title')@yield('title') — {{ $businessName }}@elseif(isset($title) && $title){{ $title }} — {{ $businessName }}@else{{ $businessName }}@endif</title>
+    @include('partials.view-transition-guard')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body>
@@ -66,8 +67,8 @@
                 <img alt="Logo {{ $businessName }}" class="brand-mark" src="{{ asset('images/brand-mark.svg') }}">
             </div>
             <nav aria-label="Navigasi utama" class="sidebar-menu" x-data="sidebarBubble()" x-ref="nav">
-                <span aria-hidden="true" class="sidebar-active-bubble" x-show="visible" x-cloak :style="bubbleStyle">
-                    <span class="sidebar-active-bubble__jelly"></span>
+                <span aria-hidden="true" class="sidebar-active-bubble" x-ref="bubble" x-show="visible" x-cloak :style="bubbleStyle">
+                    <span class="sidebar-active-bubble__jelly" x-ref="jelly"></span>
                 </span>
 
                 @foreach ($mainLinks as $item)
@@ -77,7 +78,9 @@
                     <a
                         href="{{ url($item['to']) }}"
                         class="{{ $isActive ? 'nav-link sidebar-menu-item active' : 'nav-link sidebar-menu-item' }}"
+                        data-sidebar-key="{{ $item['to'] }}"
                         @if ($isActive) data-active-sidebar="true" aria-current="page" @endif
+                        @click="rememberForNav($event)"
                     >
                         <x-icon :name="$item['icon']" :filled="$isActive" :size="18" />
                         <span>{{ $item['label'] }}</span>
@@ -88,6 +91,7 @@
                     <details class="sidebar-dropdown" @if ($isManagementActive) open @endif x-on:toggle="update()">
                         <summary
                             class="{{ $isManagementActive ? 'nav-link sidebar-menu-item active' : 'nav-link sidebar-menu-item' }}"
+                            data-sidebar-key="management"
                             @if ($isManagementActive) data-active-sidebar="true" @endif
                         >
                             <x-icon name="UserCog" :filled="$isManagementActive" :size="18" />
@@ -103,6 +107,7 @@
                                     href="{{ url($item['to']) }}"
                                     class="{{ $isSubActive ? 'sidebar-submenu-link active' : 'sidebar-submenu-link' }}"
                                     @if ($isSubActive) aria-current="page" @endif
+                                    @click="rememberForNav($event)"
                                 >
                                     <x-icon :name="$item['icon']" :filled="$isSubActive" :size="15" />
                                     <span>{{ $item['label'] }}</span>
@@ -215,18 +220,20 @@
         <nav
             aria-label="Navigasi utama mobile"
             class="mobile-bottom-nav"
+            x-data="mobileBottomNav({ activeIndex: @js($mobileActiveIndex), count: @js($mobileCount) })"
             @if ($mobileEdge) data-edge="{{ $mobileEdge }}" @endif
             style="--mobile-menu-count: {{ $mobileCount }}; --nav-i: {{ max(0, $mobileActiveIndex) }};"
         >
             <span
                 aria-hidden="true"
                 class="mobile-bottom-nav__indicator"
+                x-ref="indicator"
                 @if ($mobileActiveIndex < 0) style="opacity: 0;" @endif
             >
-                <span class="mobile-bottom-nav__jelly"></span>
+                <span class="mobile-bottom-nav__jelly" x-ref="jelly"></span>
             </span>
 
-            @foreach ($mobileLinks as $item)
+            @foreach ($mobileLinks as $idx => $item)
                 @php
                     $isActive = $isLinkActive($item['to']);
                 @endphp
@@ -234,6 +241,7 @@
                     href="{{ url($item['to']) }}"
                     class="{{ $isActive ? 'mobile-bottom-link active' : 'mobile-bottom-link' }}"
                     @if ($isActive) aria-current="page" @endif
+                    @click="onSelect({{ $idx }})"
                 >
                     <span class="mobile-bottom-link__icon">
                         <x-icon :name="$item['icon']" :filled="$isActive" :size="21" />

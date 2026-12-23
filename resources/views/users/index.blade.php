@@ -54,17 +54,18 @@
                         value="{{ old('username', $editingUser?->username ?? '') }}"
                         autocomplete="username"
                     >
-                    <select name="role" aria-label="Role pengguna">
-                        @foreach ($roles as $role)
-                            <option value="{{ $role->value }}" @selected($selectedRole === $role->value)>
-                                {{ $role->label() }}
-                            </option>
-                        @endforeach
-                    </select>
-                    <select name="is_active" aria-label="Status pengguna">
-                        <option value="1" @selected($selectedActive === '1')>Aktif</option>
-                        <option value="0" @selected($selectedActive === '0')>Nonaktif</option>
-                    </select>
+                    <x-select
+                        name="role"
+                        aria-label="Role pengguna"
+                        :options="$roleLabels"
+                        :value="$selectedRole"
+                    />
+                    <x-select
+                        name="is_active"
+                        aria-label="Status pengguna"
+                        :options="['1' => 'Aktif', '0' => 'Nonaktif']"
+                        :value="$selectedActive"
+                    />
                     <input
                         name="password"
                         type="password"

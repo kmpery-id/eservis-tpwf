@@ -18,6 +18,11 @@
     if (! in_array($initialWaitUnit, ['MINUTE', 'HOUR', 'DAY'], true)) {
         $initialWaitUnit = 'DAY';
     }
+    $durationUnitOptions = [
+        'MINUTE' => 'Menit',
+        'HOUR' => 'Jam',
+        'DAY' => 'Hari',
+    ];
 @endphp
 
 <x-modal
@@ -79,16 +84,14 @@
             </label>
 
             <label>Satuan *
-                <select
+                <x-select
                     aria-label="Satuan durasi menunggu"
                     name="duration_unit"
+                    :options="$durationUnitOptions"
+                    :value="$initialWaitUnit"
                     x-model="durationUnit"
                     @change="clearError()"
-                >
-                    <option value="MINUTE" @selected($initialWaitUnit === 'MINUTE')>Menit</option>
-                    <option value="HOUR" @selected($initialWaitUnit === 'HOUR')>Jam</option>
-                    <option value="DAY" @selected($initialWaitUnit === 'DAY')>Hari</option>
-                </select>
+                />
             </label>
         </div>
 

@@ -16,6 +16,11 @@
     if (! in_array($initialActivityUnit, ['MINUTE', 'HOUR', 'DAY'], true)) {
         $initialActivityUnit = 'HOUR';
     }
+    $durationUnitOptions = [
+        'MINUTE' => 'Menit',
+        'HOUR' => 'Jam',
+        'DAY' => 'Hari',
+    ];
 @endphp
 
 <x-modal
@@ -74,16 +79,14 @@
             </label>
 
             <label>Satuan *
-                <select
+                <x-select
                     aria-label="Satuan durasi pengerjaan"
                     name="duration_unit"
+                    :options="$durationUnitOptions"
+                    :value="$initialActivityUnit"
                     x-model="durationUnit"
                     @change="clearError()"
-                >
-                    <option value="MINUTE" @selected($initialActivityUnit === 'MINUTE')>Menit</option>
-                    <option value="HOUR" @selected($initialActivityUnit === 'HOUR')>Jam</option>
-                    <option value="DAY" @selected($initialActivityUnit === 'DAY')>Hari</option>
-                </select>
+                />
             </label>
         </div>
 

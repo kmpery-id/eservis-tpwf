@@ -223,7 +223,7 @@
                                         @click="openRow($event, $el.dataset.href)"
                                     >
                                         <td>
-                                            <a class="row-code-link queue-code" href="{{ $detailUrl }}">
+                                            <a class="row-code-link queue-code" data-page-slide="push" href="{{ $detailUrl }}">
                                                 {{ $service->service_code }}
                                             </a>
                                         </td>
@@ -269,6 +269,7 @@
                     @forelse ($data['latest'] as $service)
                         <a
                             class="dashboard-latest-row"
+                            data-page-slide="push"
                             href="{{ route('services.show', ['service' => $service, 'back' => '/dashboard']) }}"
                         >
                             <span class="dashboard-latest-marker" aria-hidden="true">

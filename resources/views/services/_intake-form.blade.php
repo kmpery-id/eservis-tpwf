@@ -41,6 +41,16 @@
     $submitError = $errors->first('service.dp_amount')
         ?: $errors->first('service.dp_method')
         ?: (string) session('error', '');
+
+    $deviceTypeOptions = ['' => '-- Pilih Jenis --'];
+    foreach ($deviceTypes as $type) {
+        $deviceTypeOptions[$type] = $type;
+    }
+
+    $serviceTypeOptions = ['' => '-- Pilih Jenis Servis --'];
+    foreach ($serviceTypes as $type) {
+        $serviceTypeOptions[$type] = $type;
+    }
 @endphp
 
 <form
@@ -128,19 +138,16 @@
         <h3><span class="section-dot"></span>Informasi Perangkat</h3>
         <div class="form-grid intake-grid intake-device-grid">
             <label>Jenis Perangkat *
-                <select
+                <x-select
                     name="device[device_type]"
                     aria-label="Jenis perangkat"
+                    :options="$deviceTypeOptions"
+                    :value="$deviceTypeValue"
+                    :invalid="$errors->has('device.device_type')"
                     x-model="deviceType"
                     @change="clearFieldError('deviceType')"
-                    aria-invalid="{{ $errors->has('device.device_type') ? 'true' : 'false' }}"
-                    :aria-invalid="Boolean(fieldErrors.deviceType)"
-                >
-                    <option value="">-- Pilih Jenis --</option>
-                    @foreach ($deviceTypes as $type)
-                        <option value="{{ $type }}" @selected($deviceTypeValue === $type)>{{ $type }}</option>
-                    @endforeach
-                </select>
+                    x-bind:aria-invalid="fieldErrors.deviceType ? 'true' : 'false'"
+                />
                 <span
                     class="field-error"
                     @if (! $errors->has('device.device_type')) x-cloak @endif
@@ -288,19 +295,16 @@
         <h3><span class="section-dot"></span>Detail Servis</h3>
         <div class="form-grid intake-grid intake-service-grid">
             <label>Jenis Servis *
-                <select
+                <x-select
                     name="service[service_type]"
                     aria-label="Jenis servis"
+                    :options="$serviceTypeOptions"
+                    :value="$serviceTypeValue"
+                    :invalid="$errors->has('service.service_type')"
                     x-model="serviceType"
                     @change="onServiceTypeChange()"
-                    aria-invalid="{{ $errors->has('service.service_type') ? 'true' : 'false' }}"
-                    :aria-invalid="Boolean(fieldErrors.serviceType)"
-                >
-                    <option value="">-- Pilih Jenis Servis --</option>
-                    @foreach ($serviceTypes as $type)
-                        <option value="{{ $type }}" @selected($serviceTypeValue === $type)>{{ $type }}</option>
-                    @endforeach
-                </select>
+                    x-bind:aria-invalid="fieldErrors.serviceType ? 'true' : 'false'"
+                />
                 <span
                     class="field-error"
                     @if (! $errors->has('service.service_type')) x-cloak @endif
@@ -314,15 +318,17 @@
                     Tugaskan ke Teknisi
                     <span @if ($isClaimInitial) x-cloak @endif x-show="!isClaim">optional</span>
                 </span>
-                <select
+                <x-select
                     name="service[technician_id]"
                     aria-label="Teknisi"
+                    :value="$technicianIdValue"
+                    :disabled="$isClaimInitial"
+                    :invalid="$errors->has('service.technician_id')"
+                    :placeholder="$isClaimInitial ? 'Claim Garansi' : 'Belum Ditugaskan'"
                     x-model="technicianId"
-                    :disabled="isClaim"
-                    @disabled($isClaimInitial)
+                    x-bind:disabled="isClaim"
                     @change="clearFieldError('technicianId')"
-                    aria-invalid="{{ $errors->has('service.technician_id') ? 'true' : 'false' }}"
-                    :aria-invalid="Boolean(fieldErrors.technicianId)"
+                    x-bind:aria-invalid="fieldErrors.technicianId ? 'true' : 'false'"
                 >
                     <option value="" x-text="isClaim ? 'Claim Garansi' : '-- Belum Ditugaskan --'">
                         {{ $isClaimInitial ? 'Claim Garansi' : '-- Belum Ditugaskan --' }}
@@ -333,7 +339,7 @@
                             @selected($technicianIdValue === (string) $technician->id)
                         >{{ $technician->name }}</option>
                     @endforeach
-                </select>
+                </x-select>
                 <span
                     class="field-hint"
                     @if (! $isClaimInitial) x-cloak @endif
@@ -348,16 +354,16 @@
             </label>
 
             <label>Estimasi Selesai optional
-                <input
+                <x-date-picker
                     name="service[estimated_completion]"
-                    type="date"
                     aria-label="Estimasi selesai"
-                    value="{{ $estimatedCompletionValue }}"
+                    :value="$estimatedCompletionValue"
+                    :invalid="$errors->has('service.estimated_completion')"
                     x-model="estimatedCompletion"
                     @input="clearFieldError('estimatedCompletion')"
-                    aria-invalid="{{ $errors->has('service.estimated_completion') ? 'true' : 'false' }}"
-                    :aria-invalid="Boolean(fieldErrors.estimatedCompletion)"
-                >
+                    @change="clearFieldError('estimatedCompletion')"
+                    x-bind:aria-invalid="fieldErrors.estimatedCompletion ? 'true' : 'false'"
+                />
                 <span
                     class="field-error"
                     @if (! $errors->has('service.estimated_completion')) x-cloak @endif
