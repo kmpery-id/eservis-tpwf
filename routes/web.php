@@ -14,6 +14,7 @@ use App\Http\Controllers\PhotoController;
 use App\Http\Controllers\PlaceholderController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProgressController;
+use App\Http\Controllers\PublicTrackingController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\UserController;
 use App\Models\User;
@@ -26,6 +27,18 @@ use Illuminate\Support\Facades\Route;
 Route::redirect('/', '/dashboard');
 
 Route::get('/foto/{token}', [PhotoController::class, 'show'])->name('photos.show');
+
+Route::middleware('throttle:30,1')->group(function (): void {
+    Route::get('/tracking', [PublicTrackingController::class, 'index'])->name('tracking.index');
+    Route::get('/tracking/{serviceCode}', [PublicTrackingController::class, 'show'])->name('tracking.show');
+});
+
+Route::middleware('throttle:10,1')->group(function (): void {
+    Route::post('/tracking/{serviceCode}/approval', [PublicTrackingController::class, 'decideApproval'])
+        ->name('tracking.approval');
+    Route::post('/tracking/{serviceCode}/review', [PublicTrackingController::class, 'submitReview'])
+        ->name('tracking.review');
+});
 
 Route::get('/session/status', [SessionStatusController::class, 'show'])->name('session.status');
 
@@ -43,6 +56,9 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
     Route::get('/dashboard', [PlaceholderController::class, 'dashboard'])->name('dashboard'); // TODO(T13)
     Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
     Route::get('/services/{service}', [ServiceController::class, 'show'])->whereNumber('service')->name('services.show');
+    Route::get('/services/{service}/status-poll', [ServiceController::class, 'statusPoll'])
+        ->whereNumber('service')
+        ->name('services.status-poll');
     Route::post('/services/{service}/start-check', [DiagnosisController::class, 'startCheck'])
         ->whereNumber('service')
         ->name('services.start-check');

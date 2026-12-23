@@ -17,6 +17,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class ApprovalService
@@ -55,6 +56,53 @@ class ApprovalService
     }
 
     /**
+     * @var list<ApprovalStatus>
+     */
+    public const array CUSTOMER_DECISIONS = [
+        ApprovalStatus::APPROVED,
+        ApprovalStatus::REJECTED,
+    ];
+
+    public const string DEFAULT_CUSTOMER_TRACKING_NOTE = 'Keputusan pelanggan melalui halaman tracking.';
+
+    /**
+     * Catat keputusan pelanggan dari halaman tracking publik (hanya APPROVED|REJECTED).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function recordCustomerDecision(Service $service, array $data): CustomerApproval
+    {
+        $rawStatus = $data['status'] ?? null;
+        $decision = $rawStatus instanceof ApprovalStatus
+            ? $rawStatus
+            : (is_scalar($rawStatus) ? ApprovalStatus::tryFrom(trim((string) $rawStatus)) : null);
+
+        if ($decision === null || ! in_array($decision, self::CUSTOMER_DECISIONS, true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Keputusan approval tidak valid.',
+            ])->errorBag('approval');
+        }
+
+        $actor = $service->creator ?? User::query()->findOrFail($service->created_by);
+        $note = $this->normalizeOptional($data['note'] ?? null) ?? self::DEFAULT_CUSTOMER_TRACKING_NOTE;
+        $historyNote = $decision === ApprovalStatus::APPROVED
+            ? 'Pelanggan menyetujui pengajuan melalui tracking.'
+            : 'Pelanggan menolak pengajuan melalui tracking.';
+
+        return $this->recordWithSource(
+            service: $service,
+            actor: $actor,
+            data: [
+                'status' => $decision->value,
+                'note' => $note,
+            ],
+            source: ApprovalSource::CUSTOMER_TRACKING,
+            historyNote: $historyNote,
+            conflictErrors: true,
+        );
+    }
+
+    /**
      * Inti transaksi append-only pencatatan approval yang dipakai ulang oleh Admin (T09)
      * maupun keputusan pelanggan lewat halaman tracking publik (T12).
      *
@@ -66,6 +114,7 @@ class ApprovalService
         array $data,
         ApprovalSource $source,
         ?string $historyNote = null,
+        bool $conflictErrors = false,
     ): CustomerApproval {
         $decision = $this->parseDecision($data['status'] ?? null);
         $note = $this->normalizeOptional($data['note'] ?? null);
@@ -75,13 +124,17 @@ class ApprovalService
         // Seluruh validasi + penulisan dilakukan DI DALAM satu transaksi dengan kunci baris tiket (lockForUpdate)
         // agar dua keputusan yang masuk bersamaan (Admin + tracking publik, atau klik ganda) tidak sama-sama lolos
         // dan menghasilkan dua approval untuk proposal yang sama.
-        return DB::transaction(function () use ($service, $actor, $decision, $note, $source, $itemIds, $hasExplicitIds, $historyNote): CustomerApproval {
+        return DB::transaction(function () use ($service, $actor, $decision, $note, $source, $itemIds, $hasExplicitIds, $historyNote, $conflictErrors): CustomerApproval {
             $freshService = Service::query()->lockForUpdate()->find($service->id);
             if ($freshService === null) {
                 throw new NotFoundHttpException('Service tidak ditemukan.');
             }
 
             if ($freshService->status !== ServiceStatus::MENUNGGU_PERSETUJUAN) {
+                if ($conflictErrors) {
+                    throw new ConflictHttpException('Pengajuan ini sudah diputuskan atau tidak lagi menunggu konfirmasi.');
+                }
+
                 throw ValidationException::withMessages([
                     'approval' => 'Approval pelanggan hanya dapat dicatat setelah estimasi disiapkan.',
                 ])->errorBag('approval');
@@ -101,6 +154,10 @@ class ApprovalService
             $items = $itemQuery->get();
 
             if ($items->isEmpty()) {
+                if ($conflictErrors) {
+                    throw new ConflictHttpException('Tidak ada pengajuan pending yang dapat diputuskan.');
+                }
+
                 throw ValidationException::withMessages([
                     'approval' => $hasExplicitIds
                         ? 'Tidak ada item yang dapat dicatat approval-nya.'
@@ -133,7 +190,8 @@ class ApprovalService
                 'confirmed_at' => now(),
             ]);
 
-            $shouldLock = $decision !== ApprovalStatus::REVISION_REQUESTED;
+            $shouldLock = $source === ApprovalSource::CUSTOMER_TRACKING
+                || $decision !== ApprovalStatus::REVISION_REQUESTED;
 
             foreach ($items as $item) {
                 $isService = $item->item_type === ItemType::SERVICE;

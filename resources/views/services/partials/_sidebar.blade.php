@@ -6,6 +6,7 @@
     use App\Services\TicketAssignmentService;
     use App\Support\BackUrl;
     use App\Support\Format;
+    use App\Support\ReviewMeta;
     use App\Support\StatusLabel;
 
     $latestTimestamp = $timeline->last()?->created_at ?? $service->received_at;
@@ -229,7 +230,39 @@
         </dl>
     </div>
 
-    {{-- Slot blok Ulasan Pelanggan ditambahkan di T12. --}}
+    @if ($service->status === ServiceStatus::DIAMBIL)
+        <div class="side-block service-review-block">
+            <h3>Ulasan Pelanggan</h3>
+            @if ($service->review)
+                @php
+                    $resolutionBadge = ReviewMeta::resolutionBadge($service->review->resolution);
+                    $adminServiceBadge = ReviewMeta::adminServiceBadge($service->review->admin_service);
+                @endphp
+                <div class="service-review-body">
+                    <div class="service-review-score">
+                        <x-star-rating :rating="$service->review->rating" :size="16" />
+                        <strong>{{ $service->review->rating }}/5 · {{ ReviewMeta::ratingLabel($service->review->rating) }}</strong>
+                    </div>
+                    @if ($resolutionBadge !== null)
+                        <div class="service-review-resolution">
+                            <span>Masalah perangkat</span>
+                            <span class="choice-badge tone-{{ $resolutionBadge['tone'] }}">{{ $resolutionBadge['label'] }}</span>
+                        </div>
+                    @endif
+                    @if ($adminServiceBadge !== null)
+                        <div class="service-review-resolution">
+                            <span>Pelayanan admin</span>
+                            <span class="choice-badge tone-{{ $adminServiceBadge['tone'] }}">{{ $adminServiceBadge['label'] }}</span>
+                        </div>
+                    @endif
+                    <p>{{ $service->review->comment ? '“'.$service->review->comment.'”' : 'Tanpa komentar.' }}</p>
+                    <small>{{ Format::dateText($service->review->created_at) }} · via tracking</small>
+                </div>
+            @else
+                <p class="muted">Pelanggan belum memberikan ulasan.</p>
+            @endif
+        </div>
+    @endif
 
     @if ($canTransfer)
         <div class="side-block">

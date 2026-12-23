@@ -23,10 +23,13 @@ use App\Services\ServiceListQuery;
 use App\Services\ServiceStatusService;
 use App\Services\TicketAssignmentService;
 use App\Support\BackUrl;
+use App\Support\QrCodeSvg;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
+use Throwable;
 
 class ServiceController extends Controller
 {
@@ -139,6 +142,10 @@ class ServiceController extends Controller
                 ->orderBy('created_at')
                 ->orderBy('id'),
         ];
+
+        if ($service->status === ServiceStatus::DIAMBIL) {
+            $relations[] = 'review';
+        }
 
         if ($isOffice) {
             $relations['approvals'] = fn ($query) => $query
@@ -364,6 +371,20 @@ class ServiceController extends Controller
             ? User::query()->activeTechnicians()->get(['id', 'name', 'username', 'role'])
             : collect();
 
+        $trackingUrl = null;
+        $trackingQrSvg = null;
+        if ($isOffice) {
+            $trackingUrl = route('tracking.show', [
+                'serviceCode' => $service->service_code,
+                'token' => $service->public_token,
+            ]);
+            try {
+                $trackingQrSvg = QrCodeSvg::render($trackingUrl, 200);
+            } catch (Throwable) {
+                $trackingQrSvg = null;
+            }
+        }
+
         return view('services.show', [
             'service' => $service,
             'financialSummary' => $financialSummary,
@@ -422,6 +443,18 @@ class ServiceController extends Controller
             'openComponentWaitModal' => $openComponentWaitModal,
             'openActivityModal' => $openActivityModal,
             'openPickupModal' => $openPickupModal,
+            'trackingUrl' => $trackingUrl,
+            'trackingQrSvg' => $trackingQrSvg,
+        ]);
+    }
+
+    public function statusPoll(Request $request, Service $service): JsonResponse
+    {
+        Gate::authorize('view', $service);
+
+        return response()->json([
+            'status' => $service->status->value,
+            'updatedAt' => $service->updated_at?->toIso8601String(),
         ]);
     }
 

@@ -7051,3 +7051,91 @@ a.intake-modal-close {
 dialog.modal-layer[open] {
   z-index: 60;
 }
+
+/* === T12 tambahan === */
+.tracking-business-footer {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  padding: 6px 8px 18px;
+  text-align: center;
+  font-size: 11px;
+  color: rgb(var(--c-ink) / 0.62);
+}
+
+.tracking-business-footer strong {
+  font-size: 12px;
+  color: rgb(var(--c-ink) / 0.84);
+}
+
+.tracking-actions a.secondary-button,
+.ticket-hero-actions a.secondary-button,
+.tracking-qr-actions a.primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.tracking-qr-modal-content {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  text-align: center;
+}
+
+.tracking-qr-modal-content > p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.tracking-qr-box {
+  display: inline-flex;
+  padding: 12px;
+  border: 1px solid rgb(var(--c-ink) / 0.12);
+  border-radius: 14px;
+  background: rgb(var(--c-surface));
+}
+
+.tracking-qr-box svg {
+  display: block;
+  width: 200px;
+  height: 200px;
+}
+
+.tracking-qr-url-box {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid rgb(var(--c-ink) / 0.12);
+  border-radius: 10px;
+  background: rgb(var(--c-ink) / 0.03);
+}
+
+.tracking-qr-url-box a {
+  color: rgb(var(--c-brand));
+  text-decoration: none;
+}
+
+.tracking-qr-url-box a:hover {
+  text-decoration: underline;
+}
+
+.tracking-qr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.tracking-approval-card form {
+  display: grid;
+  gap: 10px;
+}
+
+.tracking-approval-card form label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+}

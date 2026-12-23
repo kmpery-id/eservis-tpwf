@@ -1980,6 +1980,287 @@ Alpine.data('pickupDeviceForm', ({
     },
 }));
 
+Alpine.data('trackingDecisionForm', ({ serviceCode = '' } = {}) => ({
+    serviceCode: String(serviceCode || ''),
+    decisionSaving: false,
+
+    async confirmDecision(event, status) {
+        event.preventDefault();
+        if (this.decisionSaving) {
+            return;
+        }
+
+        // $el di handler @click = tombol, bukan form -> ambil form induknya.
+        const form = event.target instanceof Element ? event.target.closest('form') : null;
+        if (!(form instanceof HTMLFormElement)) {
+            return;
+        }
+
+        const approving = status === 'APPROVED';
+        const confirmed = await this.$store.confirm.ask({
+            eyebrow: this.serviceCode,
+            title: approving ? 'Setujui pengajuan servis?' : 'Tolak pengajuan servis?',
+            message: approving
+                ? 'Teknisi akan melanjutkan pengerjaan sesuai rincian biaya yang diajukan. Keputusan langsung tercatat dan tidak bisa diubah dari halaman ini.'
+                : 'Pengerjaan sesuai pengajuan ini tidak akan dilanjutkan. Keputusan langsung tercatat dan tidak bisa diubah dari halaman ini.',
+            confirmLabel: approving ? 'Ya, Setujui' : 'Ya, Tolak',
+            tone: approving ? 'primary' : 'danger',
+        });
+
+        if (confirmed) {
+            this.decisionSaving = true;
+            const hidden = this.$refs.confirmedDecision;
+            if (hidden instanceof HTMLInputElement) {
+                hidden.disabled = false;
+                hidden.value = status;
+            }
+            form.submit();
+        }
+    },
+}));
+
+Alpine.data('trackingReviewCard', ({
+    pinned = false,
+    rating = 0,
+    resolution = '',
+    adminService = '',
+    comment = '',
+    initialError = '',
+    maxLength = 500,
+} = {}) => ({
+    overlayPinned: Boolean(pinned),
+    selectedRating: Number(rating) || 0,
+    selectedResolution: String(resolution || ''),
+    selectedAdminService: String(adminService || ''),
+    commentText: String(comment || ''),
+    reviewErrorText: String(initialError || ''),
+    reviewSaving: false,
+    maxLength: Number(maxLength) || 500,
+
+    init() {
+        this._syncScrollLock();
+        this.$watch('overlayPinned', () => this._syncScrollLock());
+    },
+
+    destroy() {
+        document.documentElement.classList.remove('modal-open');
+    },
+
+    _syncScrollLock() {
+        if (this.overlayPinned) {
+            document.documentElement.classList.add('modal-open');
+        } else {
+            syncModalScrollLock();
+        }
+    },
+
+    dismissOverlay() {
+        this.overlayPinned = false;
+    },
+
+    pickRating(nextValue) {
+        this.selectedRating = Number(nextValue) || 0;
+        this.reviewErrorText = '';
+    },
+
+    pickResolution(nextValue) {
+        this.selectedResolution = String(nextValue || '');
+        this.reviewErrorText = '';
+    },
+
+    pickAdminService(nextValue) {
+        this.selectedAdminService = String(nextValue || '');
+        this.reviewErrorText = '';
+    },
+
+    clearError() {
+        this.reviewErrorText = '';
+    },
+
+    handleSubmit(event) {
+        if (this.reviewSaving) {
+            event.preventDefault();
+            return;
+        }
+
+        if (!this.selectedRating || this.selectedRating < 1) {
+            event.preventDefault();
+            this.reviewErrorText = 'Rating minimal 1 bintang.';
+            return;
+        }
+
+        if (this.selectedRating > 5) {
+            event.preventDefault();
+            this.reviewErrorText = 'Rating maksimal 5 bintang.';
+            return;
+        }
+
+        if (!this.selectedResolution) {
+            event.preventDefault();
+            this.reviewErrorText = 'Pilih apakah masalah perangkat sudah teratasi.';
+            return;
+        }
+
+        if (!this.selectedAdminService) {
+            event.preventDefault();
+            this.reviewErrorText = 'Pilih penilaian pelayanan admin.';
+            return;
+        }
+
+        if (this.commentText.trim().length > this.maxLength) {
+            event.preventDefault();
+            this.reviewErrorText = `Komentar maksimal ${this.maxLength} karakter.`;
+            return;
+        }
+
+        this.reviewErrorText = '';
+        this.reviewSaving = true;
+    },
+}));
+
+Alpine.data('trackingFloatingActions', () => ({
+    actionsHidden: false,
+    _timer: null,
+    _onActivity: null,
+
+    init() {
+        this._onActivity = () => {
+            this.actionsHidden = true;
+            if (this._timer !== null) {
+                window.clearTimeout(this._timer);
+            }
+            this._timer = window.setTimeout(() => {
+                this.actionsHidden = false;
+                this._timer = null;
+            }, 700);
+        };
+
+        document.addEventListener('scroll', this._onActivity, { capture: true, passive: true });
+        window.addEventListener('touchmove', this._onActivity, { passive: true });
+        window.addEventListener('wheel', this._onActivity, { passive: true });
+    },
+
+    destroy() {
+        if (this._onActivity) {
+            document.removeEventListener('scroll', this._onActivity, true);
+            window.removeEventListener('touchmove', this._onActivity);
+            window.removeEventListener('wheel', this._onActivity);
+        }
+        if (this._timer !== null) {
+            window.clearTimeout(this._timer);
+        }
+    },
+}));
+
+Alpine.data('approvalStatusPoller', ({
+    pollUrl = '',
+    initialStatus = '',
+    intervalMs = 15000,
+} = {}) => ({
+    pollUrl: String(pollUrl || ''),
+    initialStatus: String(initialStatus || ''),
+    intervalMs: Math.max(5000, Number(intervalMs) || 15000),
+    _timer: null,
+    _inFlight: false,
+    _stopped: false,
+    _onWake: null,
+
+    init() {
+        if (!this.pollUrl || this.initialStatus !== 'MENUNGGU_PERSETUJUAN') {
+            return;
+        }
+
+        this._onWake = () => {
+            if (document.visibilityState === 'visible') {
+                this.check();
+            }
+        };
+
+        window.addEventListener('focus', this._onWake);
+        document.addEventListener('visibilitychange', this._onWake);
+        this._timer = window.setInterval(() => this.check(), this.intervalMs);
+    },
+
+    destroy() {
+        this.stop();
+    },
+
+    stop() {
+        this._stopped = true;
+        if (this._timer !== null) {
+            window.clearInterval(this._timer);
+            this._timer = null;
+        }
+        if (this._onWake) {
+            window.removeEventListener('focus', this._onWake);
+            document.removeEventListener('visibilitychange', this._onWake);
+            this._onWake = null;
+        }
+    },
+
+    async check() {
+        if (this._stopped || this._inFlight || document.visibilityState !== 'visible') {
+            return;
+        }
+
+        this._inFlight = true;
+        try {
+            const response = await appFetch(this.pollUrl, {
+                method: 'GET',
+                cache: 'no-store',
+            });
+
+            if (!response.ok) {
+                return;
+            }
+
+            const data = await response.json();
+            if (data && typeof data.status === 'string' && data.status !== this.initialStatus) {
+                this.stop();
+                window.location.reload();
+            }
+        } catch {
+            // Abaikan galat jaringan sementara saat polling.
+        } finally {
+            this._inFlight = false;
+        }
+    },
+}));
+
+Alpine.data('qrLinkCopy', ({ url = '' } = {}) => ({
+    url: String(url || ''),
+    copied: false,
+    _timer: null,
+
+    destroy() {
+        if (this._timer !== null) {
+            window.clearTimeout(this._timer);
+        }
+    },
+
+    async copyUrl() {
+        if (!this.url) {
+            return;
+        }
+
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                await navigator.clipboard.writeText(this.url);
+                this.copied = true;
+                if (this._timer !== null) {
+                    window.clearTimeout(this._timer);
+                }
+                this._timer = window.setTimeout(() => {
+                    this.copied = false;
+                    this._timer = null;
+                }, 2000);
+            }
+        } catch {
+            // Pengguna tetap dapat menyalin langsung dari tautan di layar.
+        }
+    },
+}));
+
 window.nominal = nominal;
 window.appFetch = appFetch;
 window.Alpine = Alpine;

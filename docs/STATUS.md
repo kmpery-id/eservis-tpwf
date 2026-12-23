@@ -13,7 +13,9 @@
 | T08 | Pemeriksaan & diagnosis oleh Teknisi | selesai (lulus review Claude) | 34f3113 |
 | T09 | Estimasi & Biaya Servis + Approval (Admin) | selesai (lulus review Claude, +2 koreksi orkestrator) | 73b97e1 |
 | T10 | Pembayaran (catat, pelunasan, refund) | selesai (lulus review Claude) | 9137610 |
-| T11 | Aktivitas, progres, siap diambil, serah terima, Claim Garansi | selesai (lulus review Claude, +2 bug diperbaiki) | 162efed + fix |
+| T11 | Aktivitas, progres, siap diambil, serah terima, Claim Garansi | selesai (lulus review Claude, +2 bug diperbaiki) | 162efed, 0075c05 |
+| T12 | Tracking publik, keputusan pelanggan, ulasan, QR | selesai (lulus review Claude) | lihat `git log` (feat(T12)) |
+| T12 | Tracking publik, keputusan pelanggan, ulasan, QR tracking | menunggu review | — |
 | T11 | Aktivitas pengerjaan, progres teknisi, status manual Admin, siap diambil, serah terima | menunggu review | — |
 | T10 | Pembayaran + FinancialSummary | menunggu review | — |
 | T09 | Estimasi & Biaya Servis + Approval (dicatat Admin) | menunggu review | — |
@@ -428,6 +430,12 @@
   - `npm run build` dan uji interaksi browser (termasuk uji POST pembayaran paralel sungguhan di browser) diserahkan ke orkestrator sesuai batasan task.
 
 
+## Review T12 (orkestrator)
+- `php artisan test` hijau (227 test, 2690 assertion), `pint` bersih, build sukses; audit Gemini 20 perintah, tanpa pelanggaran.
+- **QR buatan sendiri (`App\Support\QrCodeSvg`, tanpa paket) diverifikasi dengan pemindai sungguhan (jsQR)**: 3 URL contoh + QR di modal detail tiket ter-decode persis sama dengan tautan tracking.
+- E2E browser **28/28** (setelah 2 selektor tes diperbaiki: judul uppercase via CSS, ikon tutup terambil sebagai SVG QR): `/tracking` publik + form kode/HP, tanpa bukti 403, kode tak ada 404, token salah 403, akses via HP format lain (tanpa tombol aksi), proposal (komponen tanpa harga, tanpa nama staf), WA usaha, ACC dengan konfirmasi → PROSES (`CUSTOMER_TRACKING`, `confirmed_by` = pemilik, item terkunci, riwayat persis), replay 409, label internal "Pelanggan (Tracking)", **Tolak dari tracking → detail Admin yang sedang terbuka ter-refresh otomatis menjadi "Ditolak Pelanggan"**, ulasan (validasi rating, simpan + technician_id, kedua kali 409, belum diambil 409), blok Ulasan Pelanggan internal. 0 error konsol.
+- Throttle publik terbukti aktif (tes awal kena 429 karena >10 POST/menit dari satu IP).
+
 ## Review T11 (orkestrator)
 - Commit `162efed` dibuat oleh sesi orkestrator (bukan Gemini: log T11 tanpa git commit/push) dan sudah memuat perbaikan orkestrator #1 di bawah.
 - Dua bug nyata ditemukan saat uji browser dan diperbaiki orkestrator:
@@ -469,3 +477,37 @@
 - **Catatan / hal yang perlu dicermati reviewer:**
   - Sesuai TSX (`ServiceDetailPage.tsx` baris 1230) dan bagian C brief T11, peran kantor diizinkan memilih `MENUNGGU_SPAREPART` dari status `PROSES` (dengan durasi & catatan ≥3 karakter) melalui modal `Menunggu Komponen`, sedangkan status manual liar lain (`MASUK`, `DICEK`, `MENUNGGU_REVIEW_ADMIN`, `MENUNGGU_PERSETUJUAN`, `PROSES`, `SELESAI`, `CLAIM_GARANSI`) tetap ditolak sesuai keputusan D-15.
   - `npm run build` dan uji interaksi browser diserahkan ke orkestrator sesuai batasan task.
+
+
+## Laporan T12 (pelaksana)
+- **Yang dibuat:**
+  - **Support & QR Code (`app/Support/`):**
+    - `QrCodeSvg.php` — generator QR Code SVG mandiri (ISO/IEC 18004, byte mode, ECC Level M, versi 1–10 hingga 213 byte, Reed-Solomon GF(256), 8 mask dengan penalti, quiet zone 4 modul) tanpa paket eksternal.
+    - `ReviewMeta.php` — metadata label rating 1–5, pertanyaan & pilihan resolusi perangkat (`RESOLVED`/`PARTIAL`/`UNRESOLVED`) dan pelayanan admin (`GOOD`/`FAIR`/`POOR`) beserta tone badge persis `StarRating.tsx`.
+  - **Domain Services (`app/Services/`):**
+    - `PublicTrackingService.php` — pencarian tiket menurut kode, validasi token (`hash_equals`) dan nomor HP ternormalisasi (`Phone::normalize`), penyusunan `payload()` setara `publicServicePayload` (tanpa id/nama/username staf, tanpa token publik tiket, tanpa harga komponen; aktivitas hanya peran & URL foto `/foto/{token}`, URL WhatsApp `https://wa.me/<62…>?text=…` dari `config/business.php`), serta pemetaan label publik & `resolveStepIndex` 6 langkah.
+    - `ApprovalService.php` — menambahkan `recordCustomerDecision()` dan dukungan `conflictErrors` pada `recordWithSource()` untuk sumber `CUSTOMER_TRACKING` dalam transaksi `lockForUpdate`: hanya menerima `APPROVED|REJECTED`, menolak non-`MENUNGGU_PERSETUJUAN` / tanpa item pending dengan 409 pesan persis SPEC 05, `confirmed_by = services.created_by`, seluruh item `is_locked = true`, catatan default `Keputusan pelanggan melalui halaman tracking.`, riwayat `Pelanggan menyetujui|menolak pengajuan melalui tracking.`, tanpa memecah tes Admin yang sudah ada.
+    - `ReviewService.php` — simpan ulasan pelanggan atomik dalam transaksi `lockForUpdate`: wajib status `DIAMBIL` (409), sekali per tiket + tangkap pelanggaran unique DB (409 `Ulasan untuk tiket ini sudah dikirim.`), menyimpan `technician_id` tiket saat itu.
+  - **FormRequest, Controller, & Rute:**
+    - `StorePublicApprovalRequest.php` & `StorePublicReviewRequest.php` — otorisasi token wajib (403 `Token tracking tidak valid.`), seluruh pesan validasi persis SPEC 05, mendukung `admin_service` maupun alias `adminService`, serta redirect error kembali ke `/tracking/{kode}?token=…`.
+    - `PublicTrackingController.php` — `GET /tracking` (form cari → redirect `/tracking/{kode}?phone=…`), `GET /tracking/{serviceCode}` (404/403 tanpa bocoran data, akses HP tanpa tombol aksi/token), `POST /tracking/{serviceCode}/approval`, `POST /tracking/{serviceCode}/review` (mendukung form HTML maupun JSON).
+    - `ServiceController.php` — eager-load `review` khusus saat `DIAMBIL` (menjaga kuota query anti-N+1), menyiapkan `$trackingUrl` + `$trackingQrSvg` untuk peran kantor, serta menambahkan `statusPoll()` (`GET /services/{service}/status-poll`).
+    - `routes/web.php` — 4 rute publik tanpa `auth` dengan `throttle:30,1` (GET) & `throttle:10,1` (POST), serta rute internal `services.status-poll`.
+  - **Views, Alpine JS, & CSS:**
+    - `resources/views/tracking/show.blade.php`, `resources/views/tracking/partials/_review-card.blade.php`, `resources/views/tracking/partials/_payment-summary-modal.blade.php` — halaman mobile-first memakai layout `guest` judul `Lacak Servis`, kartu tiket, progres 6 langkah, kartu keputusan pelanggan + konfirmasi eksplisit, nota pembayaran (`Lihat Nota Pembayaran`), aktivitas + foto lightbox, panel ulasan + overlay "Bagaimana layanan kami?", log aktivitas, kontak usaha, dan tombol WhatsApp.
+    - `resources/views/services/show.blade.php`, `resources/views/services/partials/_sidebar.blade.php`, `resources/views/services/partials/_tracking-qr-modal.blade.php` — blok samping `Ulasan Pelanggan` pada tiket `DIAMBIL`, tautan `Lihat Tracking` + modal `QR Tracking` (SVG server + salin tautan) di hero khusus peran kantor, dan auto-refresh polling (`approvalStatusPoller`, 15 dtk hanya saat tab terlihat + saat fokus/visibilitas kembali, berhenti saat status berubah) pada `MENUNGGU_PERSETUJUAN`.
+    - `resources/js/app.js` — menambahkan `trackingDecisionForm` (memakai `event.target.closest('form')`), `trackingReviewCard` (properti terpisah dari `starRatingInput` tanpa tabrakan scope), `trackingFloatingActions`, `approvalStatusPoller`, dan `qrLinkCopy`.
+    - `resources/css/app.css` — append-only `/* === T12 tambahan === */` (+88 baris, 0 hapus, hanya memakai token CSS tanpa warna hex baru).
+  - **Test:**
+    - `tests/Unit/QrCodeSvgTest.php` (3 test — SVG valid & deterministik, 3 finder pattern 7×7, batas kapasitas).
+    - `tests/Unit/ReviewServiceTest.php` (3 test — simpan + `technician_id`, tolak non-`DIAMBIL` 409, tolak duplikat 409).
+    - `tests/Feature/PublicTrackingTest.php` (8 test — throttle & tanpa auth, akses token/HP beda format/tanpa bukti 403/kode tak ada 404/akses HP tanpa aksi & tanpa bocor token, privasi payload & foto token & URL WA, keputusan APPROVED + replay 409 + label `Pelanggan (Tracking)` internal, keputusan REJECTED + guard 403/409/422, seluruh pesan validasi ulasan + duplikat 409 + blok `Ulasan Pelanggan` internal, `Lihat Tracking` + QR + `approvalStatusPoller` + `status-poll`, serta `resolveStepIndex`).
+- **Verifikasi:**
+  - `php artisan test --compact` → **LULUS** (227 tests, 227 passed, 2690 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list --path=tracking` → 4 rute publik T12 terdaftar benar.
+  - `git diff --stat resources/css/app.css` → **LULUS** (+88 insertions, 0 deletions, append-only).
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/tracking resources/views/services` → **0 temuan**.
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - QR tracking dihasilkan di server dalam bentuk SVG murni melalui kelas baru `App\Support\QrCodeSvg` tanpa menambah paket eksternal apa pun (mendukung hingga 213 byte ECC Level M).
+  - `npm run build` dan uji interaksi browser (termasuk uji overlay ulasan, modal konfirmasi keputusan, pemindaian QR, serta polling tab detail Admin) diserahkan ke orkestrator sesuai batasan task.

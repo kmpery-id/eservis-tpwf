@@ -3,9 +3,11 @@
 @section('title', $service->service_code)
 
 @php
+    use App\Enums\ServiceStatus;
     use App\Support\Format;
 
     $ownerName = (string) ($service->creator?->name ?? '');
+    $shouldPollApproval = $isOffice && $service->status === ServiceStatus::MENUNGGU_PERSETUJUAN;
 @endphp
 
 @section('content')
@@ -64,19 +66,40 @@
                 <p>Masuk {{ Format::dateText($service->received_at) }}</p>
             </div>
             <div class="ticket-hero-meta">
-                @if ($canShowApprovalButton)
+                @if ($isOffice)
                     <div class="ticket-hero-actions">
                         {{-- Slot Tanda Terima (T15) dan WhatsApp (T16) disisipkan di sini. --}}
-                        <button
-                            aria-controls="approval-modal"
-                            aria-haspopup="dialog"
-                            class="primary-button icon-button"
-                            type="button"
-                            @click="$dispatch('open-modal', 'approval-modal')"
+                        <a
+                            class="secondary-button icon-button"
+                            href="{{ $trackingUrl }}"
+                            rel="noopener noreferrer"
+                            target="_blank"
                         >
-                            <x-icon name="ClipboardCheck" :size="16" />
-                            Approval
+                            <x-icon name="ExternalLink" :size="16" />
+                            Lihat Tracking
+                        </a>
+                        <button
+                            aria-controls="tracking-qr-modal"
+                            aria-haspopup="dialog"
+                            class="secondary-button icon-button"
+                            type="button"
+                            @click="$dispatch('open-modal', 'tracking-qr-modal')"
+                        >
+                            <x-icon name="QrCode" :size="16" />
+                            QR Tracking
                         </button>
+                        @if ($canShowApprovalButton)
+                            <button
+                                aria-controls="approval-modal"
+                                aria-haspopup="dialog"
+                                class="primary-button icon-button"
+                                type="button"
+                                @click="$dispatch('open-modal', 'approval-modal')"
+                            >
+                                <x-icon name="ClipboardCheck" :size="16" />
+                                Approval
+                            </button>
+                        @endif
                     </div>
                 @endif
             </div>
@@ -162,6 +185,21 @@
                 @include('services.partials._payment-panel')
             @endif
         </div>
+
+        @if ($isOffice)
+            @include('services.partials._tracking-qr-modal')
+        @endif
+
+        @if ($shouldPollApproval)
+            <div
+                aria-hidden="true"
+                x-data="approvalStatusPoller({
+                    pollUrl: @js(route('services.status-poll', $service)),
+                    initialStatus: @js($service->status->value),
+                    intervalMs: 15000,
+                })"
+            ></div>
+        @endif
 
         @if ($canShowApprovalButton)
             @include('services.partials._approval-modal')
