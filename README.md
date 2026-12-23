@@ -74,6 +74,8 @@ Tangkapan layar disimpan di direktori `docs/screenshots/`:
 
 ## Instalasi (Lokal)
 
+> Panduan lengkap langkah demi langkah (termasuk Windows/XAMPP/Laragon dan troubleshooting): **[docs/INSTALL.md](docs/INSTALL.md)**.
+
 ### Prasyarat
 - PHP 8.3+ dengan ekstensi standar Laravel + **GD** (untuk membuat gambar pada `DemoSeeder`)
 - Composer 2
