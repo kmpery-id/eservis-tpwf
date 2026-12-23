@@ -136,6 +136,31 @@ final class Format
         return "{$monthName} {$year}";
     }
 
+    public static function longDateText(?string $value): string
+    {
+        if ($value === null) {
+            return '-';
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return '-';
+        }
+
+        if (preg_match(self::DATE_ONLY_PATTERN, $trimmed) !== 1) {
+            return $value;
+        }
+
+        $parsed = Carbon::createFromFormat('!Y-m-d', $trimmed, self::timezone());
+        if ($parsed === false || $parsed->format('Y-m-d') !== $trimmed) {
+            return $value;
+        }
+
+        $monthName = self::FULL_MONTHS[$parsed->month] ?? $parsed->format('F');
+
+        return "{$parsed->day} {$monthName} {$parsed->year}";
+    }
+
     public static function waitingText(?int $minutes): string
     {
         if ($minutes === null) {

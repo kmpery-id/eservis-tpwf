@@ -2275,5 +2275,75 @@ Alpine.data('dashboardQueue', ({ initialTab = 'all' } = {}) => ({
     },
 }));
 
+Alpine.data('reportFilterBar', ({
+    baseUrl = '/reports',
+    dateFrom = '',
+    dateTo = '',
+    status = '',
+    technicianId = '',
+} = {}) => ({
+    baseUrl,
+    dateFrom: String(dateFrom || ''),
+    dateTo: String(dateTo || ''),
+    status: String(status || ''),
+    technicianId: String(technicianId || ''),
+    periodMode: inferPeriodMode(String(dateFrom || ''), String(dateTo || '')),
+
+    selectPeriod(mode) {
+        this.periodMode = mode;
+        if (mode === 'custom') {
+            return;
+        }
+        if (mode === 'all') {
+            this.dateFrom = '';
+            this.dateTo = '';
+            this.applyNow();
+            return;
+        }
+        const range = periodPresetRange(mode);
+        this.dateFrom = range.from;
+        this.dateTo = range.to;
+        this.applyNow();
+    },
+
+    resetPeriod() {
+        this.periodMode = 'all';
+        this.dateFrom = '';
+        this.dateTo = '';
+        this.applyNow();
+    },
+
+    submitNow() {
+        this.applyNow();
+    },
+
+    applyNow() {
+        const params = new URLSearchParams();
+        if (this.dateFrom) {
+            params.set('dateFrom', this.dateFrom);
+        }
+        if (this.dateTo) {
+            params.set('dateTo', this.dateTo);
+        }
+        if (this.status) {
+            params.set('status', this.status);
+        }
+        if (this.technicianId) {
+            params.set('technicianId', this.technicianId);
+        }
+
+        const qs = params.toString();
+        window.location.assign(qs ? `${this.baseUrl}?${qs}` : this.baseUrl);
+    },
+}));
+
+Alpine.data('reportExportMenu', () => ({
+    close() {
+        if (this.$el instanceof HTMLDetailsElement && this.$el.open) {
+            this.$el.open = false;
+        }
+    },
+}));
+
 window.Alpine = Alpine;
 Alpine.start();

@@ -72,19 +72,6 @@ class PlaceholderController extends Controller
         ]);
     }
 
-    public function reports(): View
-    {
-        return view('placeholder', [
-            'title' => 'Laporan',
-            'eyebrow' => 'Manajemen',
-            'taskCode' => 'T14',
-            'breadcrumbs' => [
-                ['label' => 'Dashboard', 'href' => route('dashboard')],
-                ['label' => 'Laporan'],
-            ],
-        ]);
-    }
-
     public function settings(): View
     {
         return view('placeholder', [

@@ -16,6 +16,7 @@ use App\Http\Controllers\PlaceholderController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProgressController;
 use App\Http\Controllers\PublicTrackingController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\UserController;
 use App\Models\User;
@@ -122,7 +123,11 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
         Route::post('/users', [UserController::class, 'store'])->name('users.store');
         Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
         Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
-        Route::get('/reports', [PlaceholderController::class, 'reports'])->name('reports.index'); // TODO(T14)
+        Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/print', [ReportController::class, 'print'])->name('reports.print');
+        Route::get('/reports/export/{type}', [ReportController::class, 'export'])
+            ->whereIn('type', ['services', 'technicians', 'payments', 'reviews'])
+            ->name('reports.export');
         Route::get('/settings', [PlaceholderController::class, 'settings'])->name('settings.index'); // TODO(T16)
     });
 });

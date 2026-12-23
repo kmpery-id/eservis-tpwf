@@ -15,7 +15,9 @@
 | T10 | Pembayaran (catat, pelunasan, refund) | selesai (lulus review Claude) | 9137610 |
 | T11 | Aktivitas, progres, siap diambil, serah terima, Claim Garansi | selesai (lulus review Claude, +2 bug diperbaiki) | 162efed, 0075c05 |
 | T12 | Tracking publik, keputusan pelanggan, ulasan, QR | selesai (lulus review Claude) | 3776076 |
-| T13 | Dashboard per peran | selesai (lulus review Claude) | lihat `git log` (feat(T13)) |
+| T13 | Dashboard per peran | selesai (lulus review Claude) | 811b95c |
+| T14 | Laporan (ringkasan, CSV, cetak) | selesai (lulus review Claude) | lihat `git log` (feat(T14)) |
+| T14 | Laporan (Kepala Toko): ringkasan, ekspor CSV, cetak | menunggu review | — |
 | T13 | Dashboard per peran (Admin/Kepala Toko & Teknisi) | menunggu review | — |
 | T12 | Tracking publik, keputusan pelanggan, ulasan, QR tracking | menunggu review | — |
 | T11 | Aktivitas pengerjaan, progres teknisi, status manual Admin, siap diambil, serah terima | menunggu review | — |
@@ -432,6 +434,11 @@
   - `npm run build` dan uji interaksi browser (termasuk uji POST pembayaran paralel sungguhan di browser) diserahkan ke orkestrator sesuai batasan task.
 
 
+## Review T14 (orkestrator)
+- `php artisan test` hijau (252 test, 3033 assertion), `pint` bersih, build sukses; audit Gemini 14 perintah, tanpa pelanggaran.
+- E2E **22/22**: 4 seksi laporan, tanpa Performa/Target, pendapatan bersih = DB (Rp700.000 dengan REFUND), semua teknisi tampil, rekap ulasan, filter status, tanggal terbalik → `Tanggal akhir tidak boleh sebelum tanggal mulai.`, **CSV** 4 jenis (200, `text/csv`, BOM UTF-8, `laporan-<type>-YYYYMMDD.csv`, escape koma+kutip benar, menghormati filter, tipe tak dikenal 404), halaman cetak (kop usaha, periode, aturan `@media print`/A4), Admin & Teknisi ditolak (halaman & CSV). 0 error JS.
+- `web-check` kepala (`/reports`, filter, `/reports/print`): awalnya GAGAL (halaman cetak A4 meluber 562px di layar HP) → koreksi orkestrator: lembar cetak digeser di dalam wadah pada layar ≤860px (cetak tidak terpengaruh) → `HASIL: LULUS (0 peringatan)`.
+
 ## Review T13 (orkestrator)
 - `php artisan test` hijau (241 test, 2887 assertion), `pint` bersih, build sukses; audit Gemini 18 perintah, tanpa pelanggaran.
 - Angka dashboard dicocokkan langsung dengan database (DB test, data beragam): Kepala Toko pendapatan bersih bulan ini Rp850.000 (REFUND dikurangkan) + bulan lalu, strip status = semua tiket (Service Masuk 3, Menunggu Persetujuan 3, …), Tiket Masuk Bulan Ini 23, antrean 4 tab + lama menunggu + penanda terlambat, Service Terbaru 5; Admin Service hanya tiket miliknya (Service Masuk 2 dari 3), pembayaran hari ini tiket miliknya Rp850.000/6 transaksi, tanpa pendapatan toko; Teknisi Tiket Aktif 7, Nilai Jasa Bulan Ini Rp810.000, tabel tugas 4 = DB, tanpa pendapatan toko. Tanpa target di mana pun. 0 error JS.
@@ -549,3 +556,35 @@
   - Sesuai SPEC 06 ("Lingkup: Admin Service = tiket miliknya (`created_by`); Kepala Toko = semua"), seluruh hitungan pada `DashboardService::forOffice` untuk Admin Service (termasuk `monthReceived`, `monthCompleted`, `previousMonthReceived`) disaring berdasarkan `created_by`, sedangkan pembayaran hari ini Admin (`myPaymentsToday`) mengikuti `_ref/backend/src/server.ts` (`payments` bergabung `services` dengan `s.created_by = $user->id` dan `paid_at` hari ini di `Asia/Makassar`).
   - `monthServiceValue` Teknisi memakai rumus `serviceFeeSql` persis `_ref` (menjumlahkan item `SERVICE` berstatus `APPROVED`, atau fallback `estimated_cost` bila tiket selesai belum memiliki item `SERVICE` yang disetujui).
   - `npm run build` dan uji visual/interaksi browser diserahkan ke orkestrator sesuai batasan task.
+
+
+## Laporan T14 (pelaksana)
+- **Yang dibuat:**
+  - **Support & Domain Service (`app/Support/`, `app/Services/`):**
+    - `app/Support/Format.php` — menambahkan `longDateText(?string $value)` untuk format tanggal penuh Bahasa Indonesia (`23 Desember 2026`) pada label periode laporan & halaman cetak.
+    - `app/Services/ReportService.php` — logika ringkasan laporan khusus Kepala Toko (`summary(array $filters)`), daftar teknisi (`technicians()`), serta generator CSV (`buildCsv(string $type, array $filters)` + `csvValue()`):
+      - Filter `dateFrom`/`dateTo` terpisah antara tiket (`services.received_at`) dan pembayaran (`payments.paid_at`), ditambah filter `status` dan `technicianId` untuk tiket/ulasan/teknisi/status; validasi format tanggal & `dateFrom` ≤ `dateTo`.
+      - Agregat tanpa N+1: daftar tiket terfilter + `FinancialSummary` (via subquery `fin_items` & `fin_payments`), statistik tiket (`total`, `finished`, `pickedUp`, `inProgress`, `finishedPercent`), rekap ulasan (`total`, `average` 1 desimal, `eligible` = tiket `DIAMBIL` terfilter, distribusi 5..1, hitungan `resolution` & `adminService`, daftar ulasan), ringkasan per teknisi (`LEFT JOIN` semua user `TEKNISI` termasuk yang 0 tiket), hitung per status (`statusCounts`), pendapatan bersih (`REFUND` dikurangkan), serta daftar pembayaran terfilter & 10 terbaru dengan penerima melalui `ActorLabel::name`.
+      - Ekspor CSV UTF-8 + BOM (`\xEF\xBB\xBF`), pemisah koma, escape kutip ganda (`csvValue`), nama berkas `laporan-<type>-<YYYYMMDD>.csv` untuk 4 jenis (`services`, `technicians`, `payments`, `reviews`), kolom berbahasa Indonesia, dan nominal pembayaran dalam integer bertanda (negatif untuk `REFUND`).
+  - **FormRequest, Controller, & Rute (`app/Http/`, `routes/web.php`):**
+    - `app/Http/Requests/Reports/ReportFilterRequest.php` — otorisasi Kepala Toko, sanitasi query kosong, validasi `dateFrom`/`dateTo` (`after_or_equal:dateFrom`), `status`, dan `technicianId` (redirect ke `reports.index` saat gagal).
+    - `app/Http/Controllers/ReportController.php` — controller tipis untuk `index` (paginasi 20/halaman untuk tabel tiket, pembayaran, dan ulasan dengan `withQueryString()`), `export` (response `text/csv; charset=UTF-8`), dan `print` (halaman cetak A4 portrait dengan seluruh data terfilter tanpa paginasi).
+    - `routes/web.php` & `app/Http/Controllers/PlaceholderController.php` — menghapus placeholder `reports()` dan mendaftarkan `GET /reports`, `GET /reports/print`, serta `GET /reports/export/{type}` (`whereIn` 4 jenis) di dalam grup middleware `auth` + `valid.session` + `kepala`.
+  - **Tampilan, Alpine JS, & CSS (`resources/views/`, `resources/js/app.js`, `resources/css/app.css`):**
+    - `resources/views/layouts/print.blade.php` — layout cetak A4 portrait tersendiri (`@page { size: A4 portrait; margin: 12mm; }` terisolasi agar tidak menimpa cetak A5 landscape T15).
+    - `resources/views/reports/index.blade.php` — heading `Manajemen / Laporan` + breadcrumbs, tombol **Cetak** dan dropdown **Ekspor CSV** (`<details class="report-export">` dengan 4 tautan langsung yang tetap berfungsi penuh tanpa JS), panel filter (preset periode + rentang tanggal, status, teknisi, Reset, ringkasan filter aktif, fallback `<noscript>` Terapkan), 4 kartu statistik, serta 4 seksi (`Laporan Service`, `Service per Teknisi`, `Pembayaran / Pendapatan Jasa`, `Rekap Ulasan Pelanggan` beserta `report-bar-row` dan badge resolusi/admin) tanpa segmented tab performa/target.
+    - `resources/views/reports/print.blade.php` — dokumen cetak A4 portrait dengan kop usaha (`config/business.php` + `public/images/brand-mark.svg`), periode & filter aktif, ringkasan KPI, seluruh 4 seksi lengkap, tanda tangan, toolbar non-cetak + tombol cetak manual, dan pemicu otomatis `window.print()` saat `load`.
+    - `resources/js/app.js` — menambahkan komponen Alpine `reportFilterBar` dan `reportExportMenu`.
+    - `resources/css/app.css` — append-only `/* === T14 tambahan === */` (+174 baris, 0 hapus, tanpa warna hex baru di Blade).
+  - **Test:**
+    - `tests/Unit/ReportServiceTest.php` (6 test — DB kosong bernilai nol tanpa galat, filter tanggal tiket vs bayar terpisah, pendapatan bersih dengan REFUND + `ActorLabel`, rekap ulasan + semua teknisi termasuk 0 + status counts + filter kombinasi, validasi `dateFrom > dateTo`, dan escape `csvValue`).
+    - `tests/Feature/ReportTest.php` (5 test — gerbang akses tamu/Admin/Teknisi/Kepala pada 3 rute, tampilan `/reports` lengkap tanpa kata Target/Performa, validasi rentang tanggal & paginasi 20/halaman, 4 jenis ekspor CSV dengan BOM/header/escape koma-kutip-baris-baru/uang integer/hormati filter + 404 tipe asing, serta halaman cetak kop usaha + periode + tanpa Target/Performa).
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (252 tests, 252 passed, 3033 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list --path=reports` → 3 rute T14 (`reports.index`, `reports.export`, `reports.print`) terdaftar benar.
+  - `git diff --stat resources/css/app.css` → **LULUS** (+174 insertions, 0 deletions, append-only).
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/reports resources/views/layouts/print.blade.php` → **0 temuan**.
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - Aturan `@page { size: A4 portrait; margin: 12mm; }` ditempatkan khusus di `resources/views/layouts/print.blade.php` agar tidak menimpa aturan `@page { size: A5 landscape; margin: 0; }` yang sudah ada di `resources/css/app.css` untuk cetak nota/invoice (T15).
+  - `npm run build` dan uji cetak/unduh CSV interaktif di browser diserahkan ke orkestrator sesuai batasan task.
