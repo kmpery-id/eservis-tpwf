@@ -1827,7 +1827,8 @@ Alpine.data('technicianProgressForm', ({ serviceCode = '' } = {}) => ({
 
     async confirmFinish(event) {
         event.preventDefault();
-        const form = this.$el;
+        // $el di handler @click = tombol, bukan form → ambil form induknya.
+        const form = event.target instanceof Element ? event.target.closest('form') : null;
         if (!(form instanceof HTMLFormElement)) {
             return;
         }

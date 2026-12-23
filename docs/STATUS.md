@@ -12,7 +12,8 @@
 | T07 | Daftar tiket + detail (kerangka) + Alihkan Tiket + FinancialSummary | selesai (lulus review Claude) | 2c8e669 |
 | T08 | Pemeriksaan & diagnosis oleh Teknisi | selesai (lulus review Claude) | 34f3113 |
 | T09 | Estimasi & Biaya Servis + Approval (Admin) | selesai (lulus review Claude, +2 koreksi orkestrator) | 73b97e1 |
-| T10 | Pembayaran (catat, pelunasan, refund) | selesai (lulus review Claude) | lihat `git log` (feat(T10)) |
+| T10 | Pembayaran (catat, pelunasan, refund) | selesai (lulus review Claude) | 9137610 |
+| T11 | Aktivitas, progres, siap diambil, serah terima, Claim Garansi | selesai (lulus review Claude, +2 bug diperbaiki) | 162efed + fix |
 | T11 | Aktivitas pengerjaan, progres teknisi, status manual Admin, siap diambil, serah terima | menunggu review | — |
 | T10 | Pembayaran + FinancialSummary | menunggu review | — |
 | T09 | Estimasi & Biaya Servis + Approval (dicatat Admin) | menunggu review | — |
@@ -426,6 +427,15 @@
   - `app/Enums/PaymentType.php` berada di luar daftar file izin T10 (`label()` saat ini mengembalikan `'Refund'`), sehingga label `'Refund/Koreksi'` pada tabel riwayat dan dropdown modal diformat langsung di Blade tanpa mengubah enum.
   - `npm run build` dan uji interaksi browser (termasuk uji POST pembayaran paralel sungguhan di browser) diserahkan ke orkestrator sesuai batasan task.
 
+
+## Review T11 (orkestrator)
+- Commit `162efed` dibuat oleh sesi orkestrator (bukan Gemini: log T11 tanpa git commit/push) dan sudah memuat perbaikan orkestrator #1 di bawah.
+- Dua bug nyata ditemukan saat uji browser dan diperbaiki orkestrator:
+  1. **Uploader foto tidak terkirim** pada modal aktivitas/serah terima: form induk menyimpan daftar foto di properti `photos` yang sama dengan komponen uploader di dalamnya (bayangan scope Alpine), sehingga validasi klien selalu melihat 0 foto. Properti induk diganti `selectedPhotos` (intake/aktivitas/serah terima).
+  2. **"Tandai Selesai" tidak melakukan apa-apa**: handler memakai `this.$el` (= tombol, bukan form) → `form.submit()` tak pernah dipanggil. Diganti `event.target.closest('form')`.
+- `php artisan test` hijau (213 test, 2369 assertion), `pint` bersih, build sukses.
+- E2E browser **37/37**: aktivitas tanpa foto ditolak, aktivitas 2 foto + durasi 2 jam + riwayat status sama, Menunggu Komponen (3 hari → 4320 menit, timeline "Estimasi menunggu 3 hari"), Lanjutkan, Tandai Selesai (+completed_at, dialog konfirmasi), teknisi lain/peran salah ditolak dengan pesan persis, Siap Diambil, belum lunas → hint + tombol nonaktif + server 422, serah terima tanpa foto ditolak, serah terima sukses (DIAMBIL, picked_up_at, HANDOVER+foto), **3 serah terima paralel → tepat 1**, **D-15** (status liar MASUK/PROSES/SELESAI/DIAMBIL oleh Admin ditolak), Perbarui Status → DIBATALKAN, alur Claim Garansi lengkap, Admin lain 403. 0 error konsol.
+- `web-check` terautentikasi admin1/teknisi1/kepala: LULUS.
 
 ## Laporan T11 (pelaksana)
 - **Yang dibuat:**
