@@ -2263,5 +2263,17 @@ Alpine.data('qrLinkCopy', ({ url = '' } = {}) => ({
 
 window.nominal = nominal;
 window.appFetch = appFetch;
+
+Alpine.data('dashboardQueue', ({ initialTab = 'all' } = {}) => ({
+    queueTab: String(initialTab || 'all'),
+
+    selectQueueTab(id) {
+        if (!id) {
+            return;
+        }
+        this.queueTab = String(id);
+    },
+}));
+
 window.Alpine = Alpine;
 Alpine.start();

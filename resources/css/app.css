@@ -7139,3 +7139,20 @@ dialog.modal-layer[open] {
   font-size: 12px;
   font-weight: 800;
 }
+
+/* === T13 tambahan === */
+.dashboard-latest-list > .muted {
+  margin: 0;
+  padding: 14px 12px;
+}
+
+.dashboard-queue-panel .queue-footer {
+  padding-bottom: 10px;
+}
+
+.queue-tabs-noscript {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}

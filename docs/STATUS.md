@@ -14,7 +14,9 @@
 | T09 | Estimasi & Biaya Servis + Approval (Admin) | selesai (lulus review Claude, +2 koreksi orkestrator) | 73b97e1 |
 | T10 | Pembayaran (catat, pelunasan, refund) | selesai (lulus review Claude) | 9137610 |
 | T11 | Aktivitas, progres, siap diambil, serah terima, Claim Garansi | selesai (lulus review Claude, +2 bug diperbaiki) | 162efed, 0075c05 |
-| T12 | Tracking publik, keputusan pelanggan, ulasan, QR | selesai (lulus review Claude) | lihat `git log` (feat(T12)) |
+| T12 | Tracking publik, keputusan pelanggan, ulasan, QR | selesai (lulus review Claude) | 3776076 |
+| T13 | Dashboard per peran | selesai (lulus review Claude) | lihat `git log` (feat(T13)) |
+| T13 | Dashboard per peran (Admin/Kepala Toko & Teknisi) | menunggu review | — |
 | T12 | Tracking publik, keputusan pelanggan, ulasan, QR tracking | menunggu review | — |
 | T11 | Aktivitas pengerjaan, progres teknisi, status manual Admin, siap diambil, serah terima | menunggu review | — |
 | T10 | Pembayaran + FinancialSummary | menunggu review | — |
@@ -430,6 +432,11 @@
   - `npm run build` dan uji interaksi browser (termasuk uji POST pembayaran paralel sungguhan di browser) diserahkan ke orkestrator sesuai batasan task.
 
 
+## Review T13 (orkestrator)
+- `php artisan test` hijau (241 test, 2887 assertion), `pint` bersih, build sukses; audit Gemini 18 perintah, tanpa pelanggaran.
+- Angka dashboard dicocokkan langsung dengan database (DB test, data beragam): Kepala Toko pendapatan bersih bulan ini Rp850.000 (REFUND dikurangkan) + bulan lalu, strip status = semua tiket (Service Masuk 3, Menunggu Persetujuan 3, …), Tiket Masuk Bulan Ini 23, antrean 4 tab + lama menunggu + penanda terlambat, Service Terbaru 5; Admin Service hanya tiket miliknya (Service Masuk 2 dari 3), pembayaran hari ini tiket miliknya Rp850.000/6 transaksi, tanpa pendapatan toko; Teknisi Tiket Aktif 7, Nilai Jasa Bulan Ini Rp810.000, tabel tugas 4 = DB, tanpa pendapatan toko. Tanpa target di mana pun. 0 error JS.
+- `web-check` kepala/admin1/teknisi1 (`/dashboard`, `/dashboard?queue=handover`): `HASIL: LULUS (0 peringatan)` ×3.
+
 ## Review T12 (orkestrator)
 - `php artisan test` hijau (227 test, 2690 assertion), `pint` bersih, build sukses; audit Gemini 20 perintah, tanpa pelanggaran.
 - **QR buatan sendiri (`App\Support\QrCodeSvg`, tanpa paket) diverifikasi dengan pemindai sungguhan (jsQR)**: 3 URL contoh + QR di modal detail tiket ter-decode persis sama dengan tautan tracking.
@@ -511,3 +518,34 @@
 - **Catatan / hal yang perlu dicermati reviewer:**
   - QR tracking dihasilkan di server dalam bentuk SVG murni melalui kelas baru `App\Support\QrCodeSvg` tanpa menambah paket eksternal apa pun (mendukung hingga 213 byte ECC Level M).
   - `npm run build` dan uji interaksi browser (termasuk uji overlay ulasan, modal konfirmasi keputusan, pemindaian QR, serta polling tab detail Admin) diserahkan ke orkestrator sesuai batasan task.
+
+
+## Laporan T13 (pelaksana)
+- **Yang dibuat:**
+  - **Support & Domain Service (`app/Support/`, `app/Services/`):**
+    - `app/Support/Format.php` — menambahkan `monthLabel(?string $period)` (format bulan penuh Bahasa Indonesia, mis. `Desember 2026`, fallback `Bulan ini`) dan `waitingText(?int $minutes)` (menit → jam → hari persis `DashboardPage.tsx`, fallback `-`).
+    - `app/Services/DashboardService.php` — dua metode terotorisasi (`forOffice(User)` dan `forTechnician(User)`) dengan kueri agregat berjumlah konstan tanpa N+1 di zona waktu `Asia/Makassar` dan tanpa field target/performa apa pun:
+      - `forOffice`: lingkup Admin Service hanya tiket `created_by` miliknya (`queueScope = MINE`), Kepala Toko semua tiket (`queueScope = ALL`); hitungan `masuk`, `menungguReview`, `menungguPersetujuan`, `proses` (`DICEK,PROSES,MENUNGGU_SPAREPART`), `selesai`, `menungguDiambil`, `diambil`, `adminActionCount`, `monthReceived`, `monthCompleted`, `previousMonthReceived`; antrean tindak lanjut 4 tab (`all`, `review`, `contact`, `handover`) urut paling lama menunggu (`COALESCE(MAX(service_status_history.created_at), updated_at) ASC, id ASC`, maks 8) dengan perhitungan `waiting_minutes` terhadap `Carbon::now()` (menghormati `Carbon::setTestNow`); 5 tiket terbaru (`received_at DESC, id DESC`); Kepala Toko mendapat `monthlyServiceIncome` & `previousMonthlyIncome` bersih (REFUND dikurangkan); Admin Service mendapat `myMonthIntake` & `myPaymentsToday` (`total` bersih + `count` transaksi hari ini untuk tiket miliknya).
+      - `forTechnician`: lingkup tiket `technician_id` dirinya; `activeTickets`, `needsCheck`, `waitingApproval`, `inProgress`, `monthCompleted`, `monthServiceValue` (rumus `serviceFeeSql`: total item `SERVICE` `APPROVED`, fallback `estimated_cost` bila tidak ada item disetujui), `monthReviewCount` & `monthAvgRating` bulan ini, serta daftar `assignedTickets` (`MASUK,DICEK,PROSES,MENUNGGU_SPAREPART`, maks 8, terbaru diperbarui di atas).
+  - **Controller & Rute (`app/Http/Controllers/`, `routes/web.php`):**
+    - `app/Http/Controllers/DashboardController.php` — memilih tampilan `dashboard.technician` atau `dashboard.office` sesuai peran, mendukung parameter `?queue=all|review|contact|handover` untuk fallback tanpa JS, serta memuat teknisi aktif untuk modal `Tiket Baru`.
+    - `routes/web.php` & `app/Http/Controllers/PlaceholderController.php` — mengganti rute `/dashboard` ke `DashboardController@index` dan menghapus metode placeholder `dashboard()`.
+  - **Tampilan, Alpine JS, & CSS (`resources/views/dashboard/`, `resources/js/app.js`, `resources/css/app.css`):**
+    - `resources/views/dashboard/office.blade.php` — meniru `DashboardPage.tsx` (heading + modal `Tiket Baru`, 4 kartu sorotan tanpa progress target — Kepala Toko melihat pendapatan bersih, Admin Service melihat capaian pribadi — strip 4 status menaut ke `/services?status=…`, panel antrean tindak lanjut dengan `<x-segmented-tabs>` + `<noscript>` `?queue=`, penanda `queue-waiting is-late` ≥2 hari, footer & tautan terfilter, panel `Service Terbaru` + `Buka semua tiket`, dan pesan kosong ramah).
+    - `resources/views/dashboard/technician.blade.php` — heading teknisi, 2 kartu sorotan (`Selesai Bulan Ini` & `Nilai Jasa Bulan Ini` tanpa target), strip 5 status termasuk `Rating Bulan Ini`, serta tabel `Tiket Ditugaskan ke Saya` (kode, pelanggan, perangkat, status, terakhir diperbarui, tombol `Lihat`).
+    - `resources/js/app.js` — menambahkan komponen Alpine `dashboardQueue` (properti `queueTab`, terpisah dari `active` milik `segmentedTabs`).
+    - `resources/css/app.css` — append-only `/* === T13 tambahan === */` (+17 baris, 0 hapus, tanpa warna hex baru).
+  - **Test:**
+    - `tests/Unit/FormatTest.php` (+2 test `monthLabel` dan `waitingText`).
+    - `tests/Unit/DashboardServiceTest.php` (7 test — lingkup Admin vs Kepala, semua hitungan status & bulan ini vs bulan lalu via `Carbon::setTestNow`, pendapatan bersih dengan REFUND, pembayaran hari ini milik admin, urutan antrean terlama + `MAX(created_at)` riwayat + fallback `updated_at` + batas 8 & terbaru 5, seluruh metrik & batas 8 Teknisi + `SERVICE APPROVED` + fallback estimasi + ulasan bulan ini, guard peran, serta absennya field target).
+    - `tests/Feature/DashboardTest.php` (5 test — tampilan Kepala Toko/Admin Service/Teknisi, `?queue=`, penanda `is-late`, pesan kosong semua peran, absennya kata/field target di HTML, serta bukti jumlah kueri DB konstan pada volume 2 vs 22 tiket untuk ketiga peran).
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (241 tests, 241 passed, 2887 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list --path=dashboard` → `GET /dashboard` menunjuk ke `DashboardController@index`.
+  - `git diff --stat resources/css/app.css` → **LULUS** (+17 insertions, 0 deletions, append-only).
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/dashboard` → **0 temuan**.
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - Sesuai SPEC 06 ("Lingkup: Admin Service = tiket miliknya (`created_by`); Kepala Toko = semua"), seluruh hitungan pada `DashboardService::forOffice` untuk Admin Service (termasuk `monthReceived`, `monthCompleted`, `previousMonthReceived`) disaring berdasarkan `created_by`, sedangkan pembayaran hari ini Admin (`myPaymentsToday`) mengikuti `_ref/backend/src/server.ts` (`payments` bergabung `services` dengan `s.created_by = $user->id` dan `paid_at` hari ini di `Asia/Makassar`).
+  - `monthServiceValue` Teknisi memakai rumus `serviceFeeSql` persis `_ref` (menjumlahkan item `SERVICE` berstatus `APPROVED`, atau fallback `estimated_cost` bila tiket selesai belum memiliki item `SERVICE` yang disetujui).
+  - `npm run build` dan uji visual/interaksi browser diserahkan ke orkestrator sesuai batasan task.

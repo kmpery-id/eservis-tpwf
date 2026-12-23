@@ -24,7 +24,25 @@ final class Format
         12 => 'Des',
     ];
 
+    /** @var array<int, string> */
+    private const array FULL_MONTHS = [
+        1 => 'Januari',
+        2 => 'Februari',
+        3 => 'Maret',
+        4 => 'April',
+        5 => 'Mei',
+        6 => 'Juni',
+        7 => 'Juli',
+        8 => 'Agustus',
+        9 => 'September',
+        10 => 'Oktober',
+        11 => 'November',
+        12 => 'Desember',
+    ];
+
     private const string DATE_ONLY_PATTERN = '/^\d{4}-\d{2}-\d{2}$/';
+
+    private const string PERIOD_PATTERN = '/^(\d{4})-(\d{2})$/';
 
     public static function dateText(DateTimeInterface|string|null $value): string
     {
@@ -95,6 +113,46 @@ final class Format
         }
 
         return "{$totalMinutes} menit";
+    }
+
+    public static function monthLabel(?string $period): string
+    {
+        if ($period === null || trim($period) === '') {
+            return 'Bulan ini';
+        }
+
+        if (preg_match(self::PERIOD_PATTERN, trim($period), $matches) !== 1) {
+            return 'Bulan ini';
+        }
+
+        $year = (int) $matches[1];
+        $month = (int) $matches[2];
+        $monthName = self::FULL_MONTHS[$month] ?? null;
+
+        if ($monthName === null) {
+            return 'Bulan ini';
+        }
+
+        return "{$monthName} {$year}";
+    }
+
+    public static function waitingText(?int $minutes): string
+    {
+        if ($minutes === null) {
+            return '-';
+        }
+
+        $value = max(0, $minutes);
+
+        if ($value < 60) {
+            return "{$value} menit";
+        }
+
+        if ($value < 1440) {
+            return intdiv($value, 60).' jam';
+        }
+
+        return intdiv($value, 1440).' hari';
     }
 
     private static function timezone(): string

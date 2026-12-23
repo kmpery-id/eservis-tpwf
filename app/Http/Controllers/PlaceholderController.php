@@ -6,18 +6,6 @@ use Illuminate\View\View;
 
 class PlaceholderController extends Controller
 {
-    public function dashboard(): View
-    {
-        return view('placeholder', [
-            'title' => 'Dashboard',
-            'eyebrow' => 'Ringkasan',
-            'taskCode' => 'T13',
-            'breadcrumbs' => [
-                ['label' => 'Dashboard'],
-            ],
-        ]);
-    }
-
     public function services(): View
     {
         return view('placeholder', [

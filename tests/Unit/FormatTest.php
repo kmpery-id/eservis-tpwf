@@ -47,4 +47,28 @@ class FormatTest extends TestCase
         $this->assertSame('Rp 1.234.567', Format::rupiah(1234567));
         $this->assertSame('-Rp 50.000', Format::rupiah(-50000));
     }
+
+    public function test_month_label_formats_indonesian_month_and_year(): void
+    {
+        $this->assertSame('Desember 2026', Format::monthLabel('2026-12'));
+        $this->assertSame('Januari 2026', Format::monthLabel('2026-01'));
+        $this->assertSame('Agustus 2025', Format::monthLabel('2025-08'));
+        $this->assertSame('Bulan ini', Format::monthLabel(null));
+        $this->assertSame('Bulan ini', Format::monthLabel(''));
+        $this->assertSame('Bulan ini', Format::monthLabel('2026-13'));
+        $this->assertSame('Bulan ini', Format::monthLabel('invalid'));
+    }
+
+    public function test_waiting_text_formats_minutes_hours_and_days(): void
+    {
+        $this->assertSame('-', Format::waitingText(null));
+        $this->assertSame('0 menit', Format::waitingText(-10));
+        $this->assertSame('0 menit', Format::waitingText(0));
+        $this->assertSame('45 menit', Format::waitingText(45));
+        $this->assertSame('1 jam', Format::waitingText(60));
+        $this->assertSame('23 jam', Format::waitingText(1439));
+        $this->assertSame('1 hari', Format::waitingText(1440));
+        $this->assertSame('2 hari', Format::waitingText(2880));
+        $this->assertSame('5 hari', Format::waitingText(7500));
+    }
 }

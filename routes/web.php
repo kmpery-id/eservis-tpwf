@@ -6,6 +6,7 @@ use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\SessionStatusController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DiagnosisController;
 use App\Http\Controllers\EstimateController;
@@ -53,7 +54,7 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::post('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password.update');
 
-    Route::get('/dashboard', [PlaceholderController::class, 'dashboard'])->name('dashboard'); // TODO(T13)
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/services', [ServiceController::class, 'index'])->name('services.index');
     Route::get('/services/{service}', [ServiceController::class, 'show'])->whereNumber('service')->name('services.show');
     Route::get('/services/{service}/status-poll', [ServiceController::class, 'statusPoll'])
