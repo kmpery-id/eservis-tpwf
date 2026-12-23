@@ -30,6 +30,10 @@ Tugas kampus TPWF. Dikerjakan dengan pembagian peran: **Claude = orkestrator/rev
 - **Dilarang**: loop (`for`/`while`), substitusi `$(...)`/backtick, variabel shell, `&&`/`;` berantai panjang, `python`, `node`, `curl`, `rm`, `sed -i`. Untuk mencari banyak kata pakai `grep -rnE 'a|b|c' path` atau alat `grep_search` bawaan. Untuk edit file pakai alat edit/tulis file, bukan shell.
 - Jika sebuah perintah ditolak, **jangan ulangi**: ganti dengan alat bawaan atau cara lain.
 
+## Jebakan Alpine yang sudah pernah terjadi (wajib dihindari)
+- Komponen `x-data` bersarang berbagi scope: properti induk jangan bernama sama dengan properti komponen anak (kasus T11: `photos` induk menutupi `photos` uploader → foto tak terkirim).
+- Di handler `@click`, `this.$el` = elemen tombol tersebut, **bukan** form. Ambil form dengan `event.target.closest('form')`.
+
 ## Protokol serah-terima (WAJIB — komunikasi dua arah dengan orkestrator)
 Kamu bekerja tanpa bisa ditanya langsung. Orkestrator tidak melihat layarmu; ia dibangunkan lewat perintah berikut.
 - **Selesai:** sebagai perintah TERAKHIR, jalankan `scripts/handoff.sh done <TASK> "<ringkasan 3-6 kalimat: apa dibuat, hasil test/pint, hal tidak pasti>"`.
