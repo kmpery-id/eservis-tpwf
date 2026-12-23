@@ -435,7 +435,7 @@
   2. **"Tandai Selesai" tidak melakukan apa-apa**: handler memakai `this.$el` (= tombol, bukan form) → `form.submit()` tak pernah dipanggil. Diganti `event.target.closest('form')`.
 - `php artisan test` hijau (213 test, 2369 assertion), `pint` bersih, build sukses.
 - E2E browser **37/37**: aktivitas tanpa foto ditolak, aktivitas 2 foto + durasi 2 jam + riwayat status sama, Menunggu Komponen (3 hari → 4320 menit, timeline "Estimasi menunggu 3 hari"), Lanjutkan, Tandai Selesai (+completed_at, dialog konfirmasi), teknisi lain/peran salah ditolak dengan pesan persis, Siap Diambil, belum lunas → hint + tombol nonaktif + server 422, serah terima tanpa foto ditolak, serah terima sukses (DIAMBIL, picked_up_at, HANDOVER+foto), **3 serah terima paralel → tepat 1**, **D-15** (status liar MASUK/PROSES/SELESAI/DIAMBIL oleh Admin ditolak), Perbarui Status → DIBATALKAN, alur Claim Garansi lengkap, Admin lain 403. 0 error konsol.
-- `web-check` terautentikasi admin1/teknisi1/kepala: LULUS.
+- `web-check` terautentikasi admin1/teknisi1/kepala: tanpa error konsol/overflow; satu-satunya temuan "gambar rusak" di `/services/{id}` berasal dari skrip E2E orkestrator yang menghapus berkas foto uji setelah selesai (baris DB tetap) — artefak sama seperti T06, bukan bug aplikasi. **Belum diverifikasi ulang dengan berkas utuh** (dicek di QA T17).
 
 ## Laporan T11 (pelaksana)
 - **Yang dibuat:**
