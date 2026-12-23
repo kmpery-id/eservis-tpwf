@@ -1,5 +1,7 @@
 # STATUS
 
+**Status proyek: SELESAI (T00–T17).** Sisa terbuka: uji kirim WhatsApp sungguhan (butuh pemindaian QR oleh pemilik), dan tinjauan keputusan bertanda [REVIEW] di `docs/DECISIONS.md` (D-12, D-13, D-15, D-17).
+
 | Task | Judul | Status | Commit |
 |---|---|---|---|
 | T00 | Fondasi: scaffold, repo, dokumen panduan | selesai | 017c973 |
@@ -20,21 +22,7 @@
 | T15 | Tanda Terima + Ringkasan Pembayaran (cetak A5) | selesai (lulus review Claude) | 40181c9 |
 | T16 | WhatsApp (antrean Laravel + sidecar Baileys) | selesai (lulus review Claude; kirim nyata menunggu scan QR user) | 1686541 |
 | T16b | Poles UI interaktif (CustomSelect, DatePicker, morph, animasi) | selesai (lulus review Claude, +2 koreksi) | 913d367 |
-| T17 | Data demo, README, screenshot, rapikan | selesai (lulus review Claude, +1 koreksi) | lihat `git log` (feat(T17)) |
-| T17 | Data demo, README, dan rapikan akhir | menunggu review | — |
-| T16b | Poles UI interaktif (CustomSelect, DatePicker, anchor-bubble, animasi) | menunggu review | — |
-| T16 | WhatsApp: antrean Laravel + sidecar Baileys (Node) | menunggu review | — |
-| T15 | Tanda Terima Barang Servis + Ringkasan Pembayaran (cetak) | menunggu review | — |
-| T14 | Laporan (Kepala Toko): ringkasan, ekspor CSV, cetak | menunggu review | — |
-| T13 | Dashboard per peran (Admin/Kepala Toko & Teknisi) | menunggu review | — |
-| T12 | Tracking publik, keputusan pelanggan, ulasan, QR tracking | menunggu review | — |
-| T11 | Aktivitas pengerjaan, progres teknisi, status manual Admin, siap diambil, serah terima | menunggu review | — |
-| T10 | Pembayaran + FinancialSummary | menunggu review | — |
-| T09 | Estimasi & Biaya Servis + Approval (dicatat Admin) | menunggu review | — |
-| T08 | Pemeriksaan & Diagnosis oleh Teknisi | menunggu review | — |
-| T02 | Shell UI, komponen dasar, tema coral | menunggu review | — |
-| T03 | Autentikasi, sesi tunggal, peran, profil | menunggu review | — |
-| T04 | Manajemen Pengguna (khusus Kepala Toko) | menunggu review | — |
+| T17 | Data demo, README, screenshot, rapikan | selesai (lulus review Claude, +1 koreksi) | eb2beb6 |
 
 ## Log
 - 2026-12-23: scaffold Laravel 13 dibuat, dokumen panduan ditulis. Menunggu kredensial DB MariaDB untuk T01.
@@ -492,7 +480,7 @@
   2. **"Tandai Selesai" tidak melakukan apa-apa**: handler memakai `this.$el` (= tombol, bukan form) → `form.submit()` tak pernah dipanggil. Diganti `event.target.closest('form')`.
 - `php artisan test` hijau (213 test, 2369 assertion), `pint` bersih, build sukses.
 - E2E browser **37/37**: aktivitas tanpa foto ditolak, aktivitas 2 foto + durasi 2 jam + riwayat status sama, Menunggu Komponen (3 hari → 4320 menit, timeline "Estimasi menunggu 3 hari"), Lanjutkan, Tandai Selesai (+completed_at, dialog konfirmasi), teknisi lain/peran salah ditolak dengan pesan persis, Siap Diambil, belum lunas → hint + tombol nonaktif + server 422, serah terima tanpa foto ditolak, serah terima sukses (DIAMBIL, picked_up_at, HANDOVER+foto), **3 serah terima paralel → tepat 1**, **D-15** (status liar MASUK/PROSES/SELESAI/DIAMBIL oleh Admin ditolak), Perbarui Status → DIBATALKAN, alur Claim Garansi lengkap, Admin lain 403. 0 error konsol.
-- `web-check` terautentikasi admin1/teknisi1/kepala: tanpa error konsol/overflow; satu-satunya temuan "gambar rusak" di `/services/{id}` berasal dari skrip E2E orkestrator yang menghapus berkas foto uji setelah selesai (baris DB tetap) — artefak sama seperti T06, bukan bug aplikasi. **Belum diverifikasi ulang dengan berkas utuh** (dicek di QA T17).
+- `web-check` terautentikasi admin1/teknisi1/kepala: tanpa error konsol/overflow; satu-satunya temuan "gambar rusak" di `/services/{id}` berasal dari skrip E2E orkestrator yang menghapus berkas foto uji setelah selesai (baris DB tetap) — artefak sama seperti T06, bukan bug aplikasi. Terverifikasi di T17: web-check dengan data demo (foto utuh) pada detail tiket semua status → LULUS.
 
 ## Laporan T11 (pelaksana)
 - **Yang dibuat:**
