@@ -31,7 +31,17 @@
         </div>
 
         @if (session('status'))
-            <p class="success-text" role="status">{{ session('status') }}</p>
+            <div class="success-text service-flash-status" role="status">
+                <span>{{ session('status') }}</span>
+                @if ($isOffice && session('intake_receipt_url'))
+                    <a
+                        class="table-link"
+                        href="{{ session('intake_receipt_url') }}"
+                        rel="noopener noreferrer"
+                        target="_blank"
+                    >Cetak tanda terima</a>
+                @endif
+            </div>
         @endif
 
         @if (! $canTransfer && $errors->transfer->any())
@@ -68,7 +78,16 @@
             <div class="ticket-hero-meta">
                 @if ($isOffice)
                     <div class="ticket-hero-actions">
-                        {{-- Slot Tanda Terima (T15) dan WhatsApp (T16) disisipkan di sini. --}}
+                        <a
+                            class="secondary-button icon-button"
+                            href="{{ route('services.receipt', $service) }}"
+                            rel="noopener noreferrer"
+                            target="_blank"
+                        >
+                            <x-icon name="Printer" :size="16" />
+                            Tanda Terima
+                        </a>
+                        {{-- Slot WhatsApp (T16) disisipkan di sini. --}}
                         <a
                             class="secondary-button icon-button"
                             href="{{ $trackingUrl }}"

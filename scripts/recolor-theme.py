@@ -9,6 +9,7 @@ Aturan:
      * jenuh (S>=40)             -> merek coral (hue 7), lightness lewat tabel anchor (teks merek tetap kontras >= 4.5:1)
      * lembut (S>=25, L>=85)      -> tint coral lembut (latar terpilih/hover)
      * sisanya (abu kehijauan)    -> netral hangat (hue 14, saturasi dikecilkan)
+ - Catatan: filter `hue-rotate` pada aset logo (mis. stempel lunas) harus dinetralkan manual setelah ganti warna merek.
  - Hijau BERMAKNA (sukses, WhatsApp) tidak diubah: aturan dengan selector yang cocok PRESERVE.
  - Token :root diganti eksplisit.
 """

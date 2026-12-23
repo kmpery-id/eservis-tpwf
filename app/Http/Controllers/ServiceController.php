@@ -98,7 +98,8 @@ class ServiceController extends Controller
 
         return redirect()
             ->route('services.show', $service)
-            ->with('status', 'Tiket servis berhasil dibuat.');
+            ->with('status', 'Tiket servis berhasil dibuat.')
+            ->with('intake_receipt_url', route('services.receipt', $service));
     }
 
     public function show(Request $request, Service $service, ServiceFeeGuard $feeGuard): View

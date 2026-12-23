@@ -41,9 +41,17 @@
         </div>
     </div>
 
-    @if ($canRecordPayment)
-        <div class="search-inline payment-actions">
-            {{-- Tombol Cetak Ringkasan ditambahkan di T15. --}}
+    <div class="search-inline payment-actions">
+        <a
+            class="primary-button icon-button"
+            href="{{ route('services.invoice', $service) }}"
+            rel="noopener noreferrer"
+            target="_blank"
+        >
+            <x-icon name="Printer" :size="14" />
+            Cetak Ringkasan
+        </a>
+        @if ($canRecordPayment)
             <a
                 aria-controls="payment-modal"
                 aria-haspopup="dialog"
@@ -54,8 +62,8 @@
                 <x-icon name="Banknote" :size="14" />
                 Catat Pembayaran
             </a>
-        </div>
-    @endif
+        @endif
+    </div>
 
     <details class="inner-collapse">
         <summary>Riwayat pembayaran ({{ $service->payments->count() }})</summary>

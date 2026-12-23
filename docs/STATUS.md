@@ -16,7 +16,9 @@
 | T11 | Aktivitas, progres, siap diambil, serah terima, Claim Garansi | selesai (lulus review Claude, +2 bug diperbaiki) | 162efed, 0075c05 |
 | T12 | Tracking publik, keputusan pelanggan, ulasan, QR | selesai (lulus review Claude) | 3776076 |
 | T13 | Dashboard per peran | selesai (lulus review Claude) | 811b95c |
-| T14 | Laporan (ringkasan, CSV, cetak) | selesai (lulus review Claude) | lihat `git log` (feat(T14)) |
+| T14 | Laporan (ringkasan, CSV, cetak) | selesai (lulus review Claude) | c5dee35 |
+| T15 | Tanda Terima + Ringkasan Pembayaran (cetak A5) | selesai (lulus review Claude) | lihat `git log` (feat(T15)) |
+| T15 | Tanda Terima Barang Servis + Ringkasan Pembayaran (cetak) | menunggu review | — |
 | T14 | Laporan (Kepala Toko): ringkasan, ekspor CSV, cetak | menunggu review | — |
 | T13 | Dashboard per peran (Admin/Kepala Toko & Teknisi) | menunggu review | — |
 | T12 | Tracking publik, keputusan pelanggan, ulasan, QR tracking | menunggu review | — |
@@ -434,6 +436,11 @@
   - `npm run build` dan uji interaksi browser (termasuk uji POST pembayaran paralel sungguhan di browser) diserahkan ke orkestrator sesuai batasan task.
 
 
+## Review T15 (orkestrator)
+- `php artisan test` hijau (260 test, 3153 assertion), `pint` bersih, build sukses; audit Gemini 18 perintah, tanpa pelanggaran.
+- E2E **12/12**: tombol Tanda Terima (hero) & Cetak Ringkasan (panel), Tanda Terima (judul, kode, Ketentuan Servis, `@page A5`), **QR tanda terima dipindai jsQR → URL tracking + token benar**, Nota (jasa disetujui, **Biaya Terpisah di Kasir tanpa harga & tidak masuk total**, terbayar bersih refund, Lunas), admin lain boleh lihat, Teknisi ditolak, 404. 0 error JS.
+- Koreksi orkestrator: logo pada stempel LUNAS berwarna **biru** — filter `hue-rotate(190deg)` dari CSS asli (mengubah logo hijau → merah) salah untuk logo coral; dinetralkan (`filter: none`). Catatan ditambahkan di `scripts/recolor-theme.py`.
+
 ## Review T14 (orkestrator)
 - `php artisan test` hijau (252 test, 3033 assertion), `pint` bersih, build sukses; audit Gemini 14 perintah, tanpa pelanggaran.
 - E2E **22/22**: 4 seksi laporan, tanpa Performa/Target, pendapatan bersih = DB (Rp700.000 dengan REFUND), semua teknisi tampil, rekap ulasan, filter status, tanggal terbalik → `Tanggal akhir tidak boleh sebelum tanggal mulai.`, **CSV** 4 jenis (200, `text/csv`, BOM UTF-8, `laporan-<type>-YYYYMMDD.csv`, escape koma+kutip benar, menghormati filter, tipe tak dikenal 404), halaman cetak (kop usaha, periode, aturan `@media print`/A4), Admin & Teknisi ditolak (halaman & CSV). 0 error JS.
@@ -588,3 +595,33 @@
 - **Catatan / hal yang perlu dicermati reviewer:**
   - Aturan `@page { size: A4 portrait; margin: 12mm; }` ditempatkan khusus di `resources/views/layouts/print.blade.php` agar tidak menimpa aturan `@page { size: A5 landscape; margin: 0; }` yang sudah ada di `resources/css/app.css` untuk cetak nota/invoice (T15).
   - `npm run build` dan uji cetak/unduh CSV interaktif di browser diserahkan ke orkestrator sesuai batasan task.
+
+
+
+## Laporan T15 (pelaksana)
+- **Yang dibuat:**
+  - **Domain Service, Controller, & Rute (`app/Services/`, `app/Http/Controllers/`, `routes/web.php`):**
+    - `app/Services/InvoiceService.php` — menyusun data `invoiceData(Service $service)` (setara `getInvoiceData`: kop usaha `config/business.php`, tiket + pelanggan + perangkat, diagnosis kronologis, biaya jasa `SERVICE APPROVED` lengkap qty/harga/subtotal, kebutuhan komponen `COMPONENT APPROVED` **tanpa kunci harga** `unit_price`/`subtotal` dan tidak masuk total, riwayat pembayaran kronologis dengan penerima `ActorLabel::name` serta `REFUND` bertanda negatif `signed_amount`, dan `FinancialSummary`) serta `receiptData(Service $service)` (termasuk `dpTotal` khusus `PaymentType::DP`, URL tracking publik bertoken, dan `QrCodeSvg::render($trackingUrl, 180)`).
+    - `app/Http/Controllers/ServiceDocumentController.php` — controller tipis untuk `receipt` dan `invoice` dengan `Gate::authorize('view', $service)` serta flag `$autoPrint = $request->boolean('autoprint')`.
+    - `routes/web.php` — menambahkan `GET /services/{service}/receipt` (`services.receipt`) dan `GET /services/{service}/invoice` (`services.invoice`) di grup `auth` + `valid.session` + `office`.
+    - `app/Http/Controllers/ServiceController.php` — menambahkan flash `intake_receipt_url` pada redirect sukses `store()` (tetap mempertahankan flash `status`).
+  - **Layout, Tampilan Cetak A5 Portrait, Tombol, & CSS (`resources/views/`, `resources/css/app.css`):**
+    - `resources/views/layouts/print.blade.php` — diperluas dengan section opsional `page_size` (default `A4 portrait`), `page_margin` (default `12mm`), `body_class`, dan `sheet_class` (default `report-print-sheet`) sehingga T14 tidak berubah dan dokumen T15 memakai `@page { size: A5 portrait; margin: 8mm; }`.
+    - `resources/views/services/print/_brand-header.blade.php`, `receipt.blade.php`, `invoice.blade.php` — toolbar layar (`Kembali` + `Cetak`), pemicu `window.print()` otomatis hanya saat `?autoprint=1`, kop usaha + logo `public/images/brand-mark.svg` + watermark samar:
+      - **Tanda Terima Barang Servis:** kode tiket, tanggal masuk, status, pelanggan, perangkat (+serial, kelengkapan, estimasi selesai, jenis layanan), `Keluhan & Kondisi Awal`, 4 butir `Ketentuan Servis` sesuai teks asli (termasuk nominal DP), tanda tangan pelanggan & petugas penerima, QR SVG tracking (`QrCodeSvg`) + URL tracking.
+      - **Ringkasan Pembayaran Servis:** identitas pelanggan/perangkat/status, tabel `Rincian Jasa Disetujui`, seksi **`Biaya Terpisah di Kasir`** (daftar komponen disetujui tanpa harga + kalimat kasir menangani di luar E-Service dan tidak termasuk Total Jasa), tabel `Riwayat Transaksi` (refund tampil negatif `-Rp ...` + penerima `ActorLabel`), ringkasan `Total Jasa`/`Terbayar`/`Sisa Tagihan`, stempel `LUNAS` saat lunas, dan tanda tangan `Admin Service` & `Pelanggan`.
+    - `resources/views/services/show.blade.php` & `resources/views/services/partials/_payment-panel.blade.php` — menambahkan tombol **Tanda Terima** (`secondary-button icon-button`, ikon `Printer`, tab baru) di hero untuk peran kantor, tautan **"Cetak tanda terima"** pada banner flash sukses pasca-intake, serta tombol **Cetak Ringkasan** (`primary-button icon-button`, ikon `Printer`, tab baru) di panel Pembayaran untuk seluruh peran kantor (termasuk saat tiket `DIAMBIL` maupun admin read-only).
+    - `resources/css/app.css` — append-only `/* === T15 tambahan === */` (+133 baris, 0 hapus, tanpa warna hex baru) untuk tampilan pratinjau & cetak A5 portrait responsif dan override aturan legacy A5 landscape saat `body.print-a5-portrait`.
+  - **Test:**
+    - `tests/Unit/InvoiceServiceTest.php` (4 test — pemisahan jasa vs komponen APPROVED tanpa kunci harga, kesesuaian total dengan `FinancialSummary`, refund mengurangi terbayar + `ActorLabel`, tiket tanpa item/pembayaran, serta `dpTotal`/URL tracking/QR SVG pada `receiptData`).
+    - `tests/Feature/ServicePrintDocumentTest.php` (4 test — gerbang akses tamu/Teknisi/Admin pemilik/Admin lain/Kepala Toko + 404, konten lengkap halaman `receipt` + `size: A5 portrait` + SVG QR + perilaku `?autoprint=1`, konten halaman `invoice` + `Biaya Terpisah di Kasir` tanpa harga komponen + refund + stempel `LUNAS`, serta visibilitas tombol hero/panel khusus kantor dan tautan flash `"Cetak tanda terima"` setelah intake).
+    - `tests/Feature/PaymentTest.php` — memperbarui 2 asersi pra-T15 (`assertDontSee('Cetak Ringkasan')` → `assertSee('Cetak Ringkasan')`) seiring hadirnya tombol cetak di panel Pembayaran.
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (260 tests, 260 passed, 3153 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list --path=services` → rute `services.receipt` dan `services.invoice` terdaftar benar.
+  - `git diff --stat resources/css/app.css` → **LULUS** (+133 insertions, 0 deletions, append-only).
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/services/print resources/views/layouts/print.blade.php` → **0 temuan**.
+- **Catatan / hal yang perlu dicermati reviewer:**
+  - Pada aplikasi asli (`_ref/frontend/src/lib/printDocument.ts`), nota dicetak `A5 landscape`, sedangkan spesifikasi T15 (`docs/tasks/T15-nota-cetak.md`) menetapkan **A5 portrait** (`@page { size: A5 portrait; margin: … }`); implementasi mengikuti brief T15 dengan override CSS khusus `body.print-a5-portrait` agar tidak mengubah layout cetak A4 portrait T14.
+  - `npm run build` dan uji visual/cetak browser diserahkan ke orkestrator sesuai batasan task.

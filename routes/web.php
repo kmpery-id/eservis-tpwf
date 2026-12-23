@@ -18,6 +18,7 @@ use App\Http\Controllers\ProgressController;
 use App\Http\Controllers\PublicTrackingController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ServiceController;
+use App\Http\Controllers\ServiceDocumentController;
 use App\Http\Controllers\UserController;
 use App\Models\User;
 use App\Support\Icons;
@@ -83,6 +84,12 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
     Route::middleware('office')->group(function (): void {
         Route::get('/services/new', [ServiceController::class, 'create'])->name('services.create');
         Route::post('/services', [ServiceController::class, 'store'])->name('services.store');
+        Route::get('/services/{service}/receipt', [ServiceDocumentController::class, 'receipt'])
+            ->whereNumber('service')
+            ->name('services.receipt');
+        Route::get('/services/{service}/invoice', [ServiceDocumentController::class, 'invoice'])
+            ->whereNumber('service')
+            ->name('services.invoice');
         Route::post('/services/{service}/assign-technician', [ServiceController::class, 'assignTechnician'])
             ->whereNumber('service')
             ->name('services.assign-technician');

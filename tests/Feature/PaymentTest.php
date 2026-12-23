@@ -290,9 +290,9 @@ class PaymentTest extends TestCase
             ->assertSee('Riwayat pembayaran (3)')
             ->assertDontSee('Catat Pembayaran')
             ->assertDontSee('id="payment-modal"', false)
-            ->assertDontSee('Cetak Ringkasan');
+            ->assertSee('Cetak Ringkasan');
 
-        // 3) Pemilik melihat panel lengkap, urutan riwayat benar, label Indonesia, refund minus, ActorLabel, tanpa Cetak Ringkasan
+        // 3) Pemilik melihat panel lengkap, urutan riwayat benar, label Indonesia, refund minus, ActorLabel, dan Cetak Ringkasan
         $this->actingAsActiveUser($owner);
         $this->get(route('services.show', $service))
             ->assertOk()
@@ -303,7 +303,7 @@ class PaymentTest extends TestCase
             ->assertSee('Rp 125.000')
             ->assertSee('Rp 175.000')
             ->assertSee('Catat Pembayaran')
-            ->assertDontSee('Cetak Ringkasan')
+            ->assertSee('Cetak Ringkasan')
             ->assertSeeInOrder([
                 'Pertama saat masuk',
                 'Kedua secara kronologis',
