@@ -12,13 +12,14 @@ use App\Http\Controllers\DiagnosisController;
 use App\Http\Controllers\EstimateController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PhotoController;
-use App\Http\Controllers\PlaceholderController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProgressController;
 use App\Http\Controllers\PublicTrackingController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\ServiceDocumentController;
+use App\Http\Controllers\ServiceWhatsappController;
+use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\UserController;
 use App\Models\User;
 use App\Support\Icons;
@@ -117,6 +118,15 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
         Route::post('/services/{service}/pickup', [ProgressController::class, 'pickup'])
             ->whereNumber('service')
             ->name('services.pickup');
+        Route::post('/services/{service}/whatsapp/send', [ServiceWhatsappController::class, 'sendTicketEvent'])
+            ->whereNumber('service')
+            ->name('services.whatsapp.send');
+        Route::post('/services/{service}/whatsapp/contact', [ServiceWhatsappController::class, 'sendContact'])
+            ->whereNumber('service')
+            ->name('services.whatsapp.contact');
+        Route::post('/whatsapp/outbox/{message}/retry', [ServiceWhatsappController::class, 'retry'])
+            ->whereNumber('message')
+            ->name('whatsapp.outbox.retry');
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
         Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
@@ -135,7 +145,12 @@ Route::middleware(['auth', 'valid.session'])->group(function (): void {
         Route::get('/reports/export/{type}', [ReportController::class, 'export'])
             ->whereIn('type', ['services', 'technicians', 'payments', 'reviews'])
             ->name('reports.export');
-        Route::get('/settings', [PlaceholderController::class, 'settings'])->name('settings.index'); // TODO(T16)
+        Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
+        Route::get('/settings/whatsapp/status', [SettingsController::class, 'status'])->name('settings.whatsapp.status');
+        Route::post('/settings/whatsapp/connect', [SettingsController::class, 'connect'])->name('settings.whatsapp.connect');
+        Route::post('/settings/whatsapp/disconnect', [SettingsController::class, 'disconnect'])->name('settings.whatsapp.disconnect');
+        Route::put('/settings/whatsapp/settings', [SettingsController::class, 'updateSettings'])->name('settings.whatsapp.update');
+        Route::post('/settings/whatsapp/test', [SettingsController::class, 'sendTest'])->name('settings.whatsapp.test');
     });
 });
 

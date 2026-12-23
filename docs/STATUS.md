@@ -17,7 +17,9 @@
 | T12 | Tracking publik, keputusan pelanggan, ulasan, QR | selesai (lulus review Claude) | 3776076 |
 | T13 | Dashboard per peran | selesai (lulus review Claude) | 811b95c |
 | T14 | Laporan (ringkasan, CSV, cetak) | selesai (lulus review Claude) | c5dee35 |
-| T15 | Tanda Terima + Ringkasan Pembayaran (cetak A5) | selesai (lulus review Claude) | lihat `git log` (feat(T15)) |
+| T15 | Tanda Terima + Ringkasan Pembayaran (cetak A5) | selesai (lulus review Claude) | 40181c9 |
+| T16 | WhatsApp (antrean Laravel + sidecar Baileys) | selesai (lulus review Claude; kirim nyata menunggu scan QR user) | lihat `git log` (feat(T16)) |
+| T16 | WhatsApp: antrean Laravel + sidecar Baileys (Node) | menunggu review | — |
 | T15 | Tanda Terima Barang Servis + Ringkasan Pembayaran (cetak) | menunggu review | — |
 | T14 | Laporan (Kepala Toko): ringkasan, ekspor CSV, cetak | menunggu review | — |
 | T13 | Dashboard per peran (Admin/Kepala Toko & Teknisi) | menunggu review | — |
@@ -436,6 +438,13 @@
   - `npm run build` dan uji interaksi browser (termasuk uji POST pembayaran paralel sungguhan di browser) diserahkan ke orkestrator sesuai batasan task.
 
 
+## Review T16 (orkestrator)
+- `php artisan test` hijau (279 test, 3310 assertion), `pint` bersih, build sukses; audit Gemini 18 perintah, tanpa pelanggaran.
+- **Sidecar** dipasang orkestrator (`npm install` di `sidecar/wa`, `baileys@7.0.1`) dan dijalankan: tanpa token → 401; `/connect` → server WhatsApp sungguhan mengirim QR penautan.
+- **QR versi 11–14 (perluasan `QrCodeSvg`) diverifikasi dengan jsQR**: QR penautan WhatsApp asli (277 karakter) dan string uji 200/260/300/330 karakter ter-decode **identik karakter per karakter**; QR di halaman Pengaturan juga terpindai.
+- E2E dengan sidecar hidup: menu Manajemen → Pengaturan, status "Menunggu scan", nomor uji dinormalisasi 62…, panel "Pesan WhatsApp" di detail tiket, tautan `wa.me/62…?text=…` dari panel konfirmasi. Tiga ekspektasi tes saya keliru dan perilaku aplikasi **sama dengan asli**: pesan tiket tidak diantrikan saat "Kirim otomatis" mati (`store.ts`: `if (!settings.auto_send) return null`), dan pesan uji ditolak saat belum terhubung (`WhatsApp belum terhubung.`).
+- **Belum diuji**: pengiriman sungguhan (butuh user memindai QR dengan HP). Sesi uji sidecar dibuang (tidak ada nomor yang tertaut).
+
 ## Review T15 (orkestrator)
 - `php artisan test` hijau (260 test, 3153 assertion), `pint` bersih, build sukses; audit Gemini 18 perintah, tanpa pelanggaran.
 - E2E **12/12**: tombol Tanda Terima (hero) & Cetak Ringkasan (panel), Tanda Terima (judul, kode, Ketentuan Servis, `@page A5`), **QR tanda terima dipindai jsQR → URL tracking + token benar**, Nota (jasa disetujui, **Biaya Terpisah di Kasir tanpa harga & tidak masuk total**, terbayar bersih refund, Lunas), admin lain boleh lihat, Teknisi ditolak, 404. 0 error JS.
@@ -625,3 +634,39 @@
 - **Catatan / hal yang perlu dicermati reviewer:**
   - Pada aplikasi asli (`_ref/frontend/src/lib/printDocument.ts`), nota dicetak `A5 landscape`, sedangkan spesifikasi T15 (`docs/tasks/T15-nota-cetak.md`) menetapkan **A5 portrait** (`@page { size: A5 portrait; margin: … }`); implementasi mengikuti brief T15 dengan override CSS khusus `body.print-a5-portrait` agar tidak mengubah layout cetak A4 portrait T14.
   - `npm run build` dan uji visual/cetak browser diserahkan ke orkestrator sesuai batasan task.
+
+
+## Laporan T16 (pelaksana)
+- **Yang dibuat:**
+  - **Skema, Enum, Model, & Konfigurasi:**
+    - `database/migrations/2026_01_01_000014_create_wa_settings_table.php` (singleton `id=1` dengan `CHECK (id = 1)`, default `auto_send=false`, `test_mode=true`, `test_number`/`linked_phone` nullable, `updated_by` FK `SET NULL`, `updated_at`) dan `database/migrations/2026_01_01_000015_create_wa_outbox_table.php` (seluruh kolom & indeks `idx_wa_outbox_status`, `idx_wa_outbox_service`, `dedupe_key` unik, `CHECK` enum `event_type` & `status`).
+    - `app/Enums/WaEventType.php` (`INTAKE|READY_FOR_PICKUP|PICKUP|TEST|CONTACT` + label identik asli), `app/Enums/WaOutboxStatus.php` (`PENDING|SENDING|SENT|FAILED`), `app/Models/WaSetting.php`, `app/Models/WaOutboxMessage.php`, serta relasi `Service::waOutboxMessages()`.
+    - `config/whatsapp.php` (`enabled` dari `WHATSAPP_ENABLED` default `false`, `sidecar_url` default `http://127.0.0.1:3399`, `sidecar_token`, `timeout_seconds`, dan fallback profil opsional `hours`/`maps_url`/`warranty`) + penambahan kunci kosong di `.env.example` (tanpa menyentuh `.env`).
+    - `app/Support/QrCodeSvg.php` — diperluas ke QR versi 11–14 ECC Level M (hingga 362 byte) + parameter opsional `$ariaLabel` agar mampu merender string QR Baileys (>213 byte) secara mandiri tanpa paket eksternal.
+  - **Domain Services, Pemicu Transaksi, Artisan & Jadwal:**
+    - `app/Services/WhatsApp/WaTemplates.php` — paritas teks `INTAKE`, `READY_FOR_PICKUP`, `PICKUP`, `TEST`, `CONTACT` sesuai `_ref/backend/src/modules/whatsapp/templates.ts`, `buildSnapshot`, serta `buildCustomerContactMessage` sesuai `buildCustomerWhatsappMessage` di `_ref/backend/src/server.ts`.
+    - `app/Services/WhatsApp/WaOutbox.php` — `enqueueTicketMessage`, `enqueueManualTicketMessage`, `enqueueContactMessage` (dedupe SHA-1 teks), `enqueueTestMessage`, `nextPendingMessage`, `markSending`/`markSent`/`markFailed` (`MAX_ATTEMPTS=3`, backoff 60/300/900 detik), `retry`, `listRecent`, `listForService`, `counts`, `missingTicketEvents`.
+    - `app/Services/WhatsApp/WaSidecarClient.php` — klien HTTP ke sidecar dengan header `X-Sidecar-Token`, timeout pendek, pesan galat ramah, dan 0 panggilan HTTP saat `WHATSAPP_ENABLED=false`.
+    - `app/Services/WhatsApp/WaDispatcher.php` — mengambil 1 pesan `PENDING` jatuh tempo, merender template, mengalihkan ke `test_number` dengan prefiks `[UJI → ...]` pada mode uji, tidak memproses apa pun saat `WHATSAPP_ENABLED=false` atau pesan tiket saat `auto_send=false`.
+    - Pemicu `DB::afterCommit` di `app/Services/ServiceIntakeService.php` (`INTAKE`) dan `app/Services/ProgressService.php` (`READY_FOR_PICKUP` & `PICKUP`), hanya bila `services.wa_notify` aktif.
+    - `app/Console/Commands/WaDispatchCommand.php` (`php artisan wa:dispatch {--once} {--sleep=5} {--max=0}`) + jadwal `everyMinute()->withoutOverlapping()` di `routes/console.php`.
+  - **Controller, FormRequest, Rute, UI, Alpine JS, & CSS:**
+    - `app/Http/Requests/WhatsApp/{UpdateWaSettingsRequest,SendWaTestRequest,SendWaContactRequest,SendWaTicketEventRequest}.php`, `app/Http/Controllers/SettingsController.php`, `app/Http/Controllers/ServiceWhatsappController.php`, pembaruan `app/Http/Controllers/ServiceController.php`, dan rute baru di `routes/web.php` (`/settings` & `/settings/whatsapp/*` khusus `kepala`; `/services/{service}/whatsapp/{send,contact}` & `/whatsapp/outbox/{message}/retry` pada `office` + `ServicePolicy::operate`).
+    - `resources/views/layouts/app.blade.php` — menambahkan tautan **Pengaturan** (`/settings`, ikon `Settings`) di dropdown **Manajemen** khusus Kepala Toko.
+    - `resources/views/settings/index.blade.php` — halaman Pengaturan (status koneksi, QR SVG penautan + polling Alpine `waSettingsPanel`, tombol Hubungkan/Putuskan, panel panduan saat `WHATSAPP_ENABLED=false`, toggle Kirim otomatis & Mode uji + nomor uji dengan konfirmasi mode live `waDeliveryForm`, kirim pesan uji, tabel antrean terbaru + pratinjau pesan + Coba lagi).
+    - `resources/views/services/show.blade.php`, `resources/views/services/partials/_whatsapp-panel.blade.php`, `resources/views/services/partials/_whatsapp-contact-modal.blade.php` — tombol hijau **WhatsApp** di hero menuju modal `Pesan Konfirmasi Pelanggan` (`waContactPanel` dengan teks bisa diedit, tautan `wa.me` dinamis selalu aktif, dan tombol **Kirim via E-Service** khusus saat aktif & terhubung) serta seksi collapsible **Pesan WhatsApp** (antrean tiket + kirim manual pesan terlewat + coba lagi).
+    - `resources/js/app.js` (komponen `waSettingsPanel`, `waDeliveryForm`, `waContactPanel`) & `resources/css/app.css` (append-only `/* === T16 tambahan === */`, +61 baris, 0 hapus, tanpa warna hex baru di Blade).
+  - **Sidecar Node (`sidecar/wa/` — ditulis berkasnya saja tanpa menjalankan npm/node):**
+    - `sidecar/wa/package.json` (`"type": "module"`, dependensi `baileys@7.0.1`), `sidecar/wa/server.mjs` (`node:http` di `127.0.0.1:${PORT||3399}`, validasi timing-safe header `X-Sidecar-Token` → 401, endpoint `GET /status`, `POST /connect`, `POST /disconnect`, `POST /send`, sesi di `sidecar/wa/auth/`, reconnect backoff mengikuti `connection.ts`), dan `sidecar/wa/README.md`.
+  - **Test:**
+    - Baru: `tests/Unit/WhatsApp/WaTemplatesTest.php`, `tests/Unit/WhatsApp/WaOutboxAndDispatcherTest.php`, `tests/Feature/WhatsApp/WaLifecycleTriggerTest.php`, `tests/Feature/WhatsApp/WaSettingsAndServiceUiTest.php`.
+    - Diperbarui sesuai perubahan T16: `tests/Feature/Database/SchemaMigrationTest.php` (memasukkan `wa_settings`/`wa_outbox`), `tests/Feature/RoleAccessTest.php` & `tests/Feature/UiShellTest.php` (tautan Pengaturan kini tampil untuk Kepala Toko), `tests/Unit/QrCodeSvgTest.php` (kapasitas maksimum baru 362 byte → uji 363 byte), dan `tests/Feature/ServiceDetailTest.php` (batas query konstan `16 → 18` untuk 2 query O(1) `wa_settings` & `wa_outbox` pada detail kantor, tetap tanpa N+1).
+- **Verifikasi:**
+  - `php artisan test` → **LULUS** (279 tests, 279 passed, 3310 assertions).
+  - `vendor/bin/pint --test` → **LULUS** (bersih).
+  - `php artisan route:list --path=settings` & `php artisan schedule:list` → seluruh rute dan jadwal `wa:dispatch --once` per menit terdaftar benar.
+  - `git diff --stat resources/css/app.css` → **LULUS** (+61 insertions, 0 deletions, append-only).
+  - `grep -rnE '#[0-9a-fA-F]{3,8}' resources/views/settings resources/views/services/partials/_whatsapp-panel.blade.php resources/views/services/partials/_whatsapp-contact-modal.blade.php` → **0 temuan**.
+- **Catatan / hal yang belum/perlu diverifikasi orkestrator:**
+  - `npm install` dan pengujian runtime sidecar `sidecar/wa/server.mjs` (serta `npm run build` dan uji browser interaktif) diserahkan ke orkestrator sesuai batasan task (tidak menjalankan `npm`/`node`).
+  - `enqueueTicketMessage` mengikuti perilaku `_ref/store.ts` (hanya mengantrekan otomatis saat `wa_notify=true` dan `wa_settings.auto_send=true`, sehingga saat `auto_send=false` pesan tahap tiket tampil sebagai "Tidak terkirim" di Detail Tiket dan dapat disusulkan manual via "Kirim sekarang"); saat `WHATSAPP_ENABLED=false`, seluruh pesan yang masuk antrean tetap tercatat tanpa pernah dikirim ke sidecar.

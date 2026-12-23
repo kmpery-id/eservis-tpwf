@@ -67,6 +67,16 @@ class SchemaMigrationTest extends TestCase
                 'id', 'service_id', 'rating', 'resolution', 'admin_service',
                 'comment', 'technician_id', 'created_at',
             ],
+            'wa_settings' => [
+                'id', 'auto_send', 'test_mode', 'test_number', 'linked_phone',
+                'updated_by', 'updated_at',
+            ],
+            'wa_outbox' => [
+                'id', 'service_id', 'event_type', 'dedupe_key', 'recipient_phone',
+                'recipient_name', 'payload_json', 'status', 'attempts',
+                'next_attempt_at', 'last_error', 'sent_to', 'rendered_text',
+                'wa_message_id', 'created_by', 'created_at', 'sent_at',
+            ],
         ];
 
         foreach ($expectedTables as $table => $columns) {
@@ -81,7 +91,5 @@ class SchemaMigrationTest extends TestCase
     public function test_out_of_scope_tables_are_not_created(): void
     {
         $this->assertFalse(Schema::hasTable('performance_targets'));
-        $this->assertFalse(Schema::hasTable('wa_settings'));
-        $this->assertFalse(Schema::hasTable('wa_outbox'));
     }
 }

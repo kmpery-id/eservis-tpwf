@@ -5,8 +5,8 @@ namespace App\Support;
 use InvalidArgumentException;
 
 /**
- * Generator QR Code SVG mandiri (ISO/IEC 18004, byte mode, ECC Level M, versi 1–10)
- * tanpa paket eksternal. Mendukung teks/URL hingga 213 byte.
+ * Generator QR Code SVG mandiri (ISO/IEC 18004, byte mode, ECC Level M, versi 1–14)
+ * tanpa paket eksternal. Mendukung teks/URL hingga 362 byte.
  */
 final class QrCodeSvg
 {
@@ -27,6 +27,10 @@ final class QrCodeSvg
         8 => [152, 22, [[2, 38], [2, 39]], [6, 24, 42]],
         9 => [180, 22, [[3, 36], [2, 37]], [6, 26, 46]],
         10 => [213, 26, [[4, 43], [1, 44]], [6, 28, 50]],
+        11 => [251, 30, [[1, 50], [4, 51]], [6, 30, 54]],
+        12 => [287, 22, [[6, 36], [2, 37]], [6, 32, 58]],
+        13 => [331, 22, [[8, 37], [1, 38]], [6, 34, 62]],
+        14 => [362, 24, [[4, 40], [5, 41]], [6, 26, 46, 66]],
     ];
 
     /**
@@ -71,8 +75,12 @@ final class QrCodeSvg
     /**
      * Render QR Code menjadi markup SVG mandiri dengan quiet zone 4 modul.
      */
-    public static function render(string $text, int $pixelSize = 200, int $quietZone = 4): string
-    {
+    public static function render(
+        string $text,
+        int $pixelSize = 200,
+        int $quietZone = 4,
+        string $ariaLabel = 'QR Code Tracking',
+    ): string {
         $matrix = self::matrix($text);
         $size = count($matrix);
         $viewSize = $size + ($quietZone * 2);
@@ -101,8 +109,9 @@ final class QrCodeSvg
         }
 
         $d = implode('', $paths);
+        $escapedLabel = htmlspecialchars($ariaLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
-        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '.$viewSize.' '.$viewSize.'" width="'.$pixelSize.'" height="'.$pixelSize.'" role="img" aria-label="QR Code Tracking" shape-rendering="crispEdges">'
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '.$viewSize.' '.$viewSize.'" width="'.$pixelSize.'" height="'.$pixelSize.'" role="img" aria-label="'.$escapedLabel.'" shape-rendering="crispEdges">'
             .'<rect width="100%" height="100%" fill="#ffffff"/>'
             .'<path fill="#111111" d="'.$d.'"/>'
             .'</svg>';
@@ -116,7 +125,7 @@ final class QrCodeSvg
             }
         }
 
-        throw new InvalidArgumentException('Teks terlalu panjang untuk QR Code (maksimal 213 byte).');
+        throw new InvalidArgumentException('Teks terlalu panjang untuk QR Code (maksimal 362 byte).');
     }
 
     /**

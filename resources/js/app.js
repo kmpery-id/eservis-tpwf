@@ -2345,5 +2345,181 @@ Alpine.data('reportExportMenu', () => ({
     },
 }));
 
+Alpine.data('waSettingsPanel', ({
+    enabled = false,
+    statusUrl = '',
+    initialState = 'disabled',
+    initialLabel = 'Nonaktif',
+    initialTone = 'warn',
+    initialMessage = null,
+    initialQrSvg = null,
+    initialLinkedPhone = '-',
+    initialConnectedSince = null,
+    initialCounts = { PENDING: 0, SENDING: 0, SENT: 0, FAILED: 0 },
+} = {}) => ({
+    waEnabled: Boolean(enabled),
+    waStatusUrl: String(statusUrl || ''),
+    waConnState: String(initialState || 'disabled'),
+    waConnLabel: String(initialLabel || 'Nonaktif'),
+    waConnTone: String(initialTone || 'warn'),
+    waConnMessage: initialMessage || '',
+    waQrSvg: initialQrSvg || '',
+    waLinkedPhone: String(initialLinkedPhone || '-'),
+    waConnectedSince: initialConnectedSince || '',
+    waCounts: initialCounts || { PENDING: 0, SENDING: 0, SENT: 0, FAILED: 0 },
+    _waPollTimer: null,
+
+    init() {
+        if (!this.waEnabled || !this.waStatusUrl) {
+            return;
+        }
+
+        this._scheduleNextPoll();
+    },
+
+    destroy() {
+        if (this._waPollTimer !== null) {
+            window.clearTimeout(this._waPollTimer);
+            this._waPollTimer = null;
+        }
+    },
+
+    _pollIntervalMs() {
+        const isTransient =
+            this.waConnState === 'connecting' ||
+            this.waConnState === 'qr' ||
+            Number(this.waCounts?.PENDING || 0) > 0;
+
+        return isTransient ? 2000 : 10000;
+    },
+
+    _scheduleNextPoll() {
+        if (this._waPollTimer !== null) {
+            window.clearTimeout(this._waPollTimer);
+        }
+        this._waPollTimer = window.setTimeout(() => {
+            void this.refreshStatus();
+        }, this._pollIntervalMs());
+    },
+
+    async refreshStatus() {
+        if (!this.waEnabled || !this.waStatusUrl) {
+            return;
+        }
+
+        try {
+            const response = await appFetch(this.waStatusUrl, { method: 'GET' });
+            if (response.ok) {
+                const payload = await response.json();
+                if (payload?.connection) {
+                    const prevState = this.waConnState;
+                    this.waConnState = String(payload.connection.state || 'closed');
+                    this.waConnLabel = String(payload.connection.label || 'Terputus');
+                    this.waConnTone = String(payload.connection.tone || 'warn');
+                    this.waConnMessage = payload.connection.message || '';
+                    this.waQrSvg = payload.connection.qrSvg || '';
+                    this.waLinkedPhone = String(payload.connection.linkedPhoneFormatted || '-');
+                    this.waConnectedSince = payload.connection.connectedSince || '';
+                    if (prevState !== this.waConnState && (this.waConnState === 'open' || prevState === 'open')) {
+                        window.location.reload();
+                        return;
+                    }
+                }
+                if (payload?.counts) {
+                    this.waCounts = payload.counts;
+                }
+            }
+        } catch {
+            // Abaikan galat sementara saat polling status.
+        } finally {
+            this._scheduleNextPoll();
+        }
+    },
+}));
+
+Alpine.data('waDeliveryForm', ({ initialAutoSend = false, initialTestMode = true } = {}) => ({
+    autoSend: Boolean(initialAutoSend),
+    testMode: Boolean(initialTestMode),
+    _wasAutoSend: Boolean(initialAutoSend),
+    _wasTestMode: Boolean(initialTestMode),
+
+    async handleSubmit(event) {
+        const form = event.target?.closest ? event.target.closest('form') : null;
+        if (!form) {
+            return;
+        }
+
+        const turningLive =
+            this.autoSend &&
+            !this.testMode &&
+            (!this._wasAutoSend || this._wasTestMode);
+
+        if (turningLive) {
+            const ok = await this.$store.confirm.ask({
+                eyebrow: 'WhatsApp',
+                title: 'Kirim ke nomor pelanggan asli?',
+                message: 'Dengan mode uji mati, pesan otomatis dikirim ke nomor pelanggan pada tiket baru. Tiket lama tetap tidak pernah dikirimi pesan.',
+                confirmLabel: 'Ya, Kirim ke Pelanggan',
+                tone: 'danger',
+            });
+            if (!ok) {
+                return;
+            }
+        }
+
+        form.submit();
+    },
+}));
+
+Alpine.data('waContactPanel', ({
+    initialText = '',
+    defaultTemplate = '',
+    phone = '',
+    customerName = '',
+    customerPhoneFormatted = '',
+    testMode = true,
+} = {}) => ({
+    contactText: String(initialText || ''),
+    defaultTemplate: String(defaultTemplate || ''),
+    contactPhone: String(phone || ''),
+    contactCustomerName: String(customerName || ''),
+    contactPhoneFormatted: String(customerPhoneFormatted || ''),
+    contactTestMode: Boolean(testMode),
+
+    get isDirty() {
+        return this.contactText !== this.defaultTemplate;
+    },
+
+    get waMeHref() {
+        return `https://wa.me/${this.contactPhone}?text=${encodeURIComponent(this.contactText)}`;
+    },
+
+    resetTemplate() {
+        this.contactText = this.defaultTemplate;
+    },
+
+    async confirmSend(event) {
+        const form = event.target?.closest ? event.target.closest('form') : null;
+        if (!form || this.contactText.trim().length < 5) {
+            return;
+        }
+
+        const suffix = this.contactTestMode
+            ? ' Mode uji aktif: pesan dialihkan ke nomor uji.'
+            : '';
+
+        const ok = await this.$store.confirm.ask({
+            eyebrow: 'Pesan konfirmasi',
+            title: 'Kirim pesan ke pelanggan?',
+            message: `Pesan dikirim lewat WhatsApp toko ke ${this.contactCustomerName} (${this.contactPhoneFormatted}).${suffix}`,
+            confirmLabel: 'Ya, Kirim',
+        });
+
+        if (ok) {
+            form.submit();
+        }
+    },
+}));
+
 window.Alpine = Alpine;
 Alpine.start();

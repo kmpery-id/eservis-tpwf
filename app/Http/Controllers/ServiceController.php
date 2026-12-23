@@ -8,6 +8,7 @@ use App\Enums\DiagnosisSubmission;
 use App\Enums\ItemType;
 use App\Enums\Role;
 use App\Enums\ServiceStatus;
+use App\Enums\WaEventType;
 use App\Http\Requests\Services\AssignTechnicianRequest;
 use App\Http\Requests\Services\StoreServiceIntakeRequest;
 use App\Models\Diagnosis;
@@ -15,6 +16,7 @@ use App\Models\Service;
 use App\Models\ServiceActivity;
 use App\Models\ServiceItem;
 use App\Models\User;
+use App\Models\WaOutboxMessage;
 use App\Services\FinancialSummary;
 use App\Services\ProgressService;
 use App\Services\ServiceFeeGuard;
@@ -22,7 +24,11 @@ use App\Services\ServiceIntakeService;
 use App\Services\ServiceListQuery;
 use App\Services\ServiceStatusService;
 use App\Services\TicketAssignmentService;
+use App\Services\WhatsApp\WaOutbox;
+use App\Services\WhatsApp\WaSidecarClient;
+use App\Services\WhatsApp\WaTemplates;
 use App\Support\BackUrl;
+use App\Support\Phone;
 use App\Support\QrCodeSvg;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -102,8 +108,14 @@ class ServiceController extends Controller
             ->with('intake_receipt_url', route('services.receipt', $service));
     }
 
-    public function show(Request $request, Service $service, ServiceFeeGuard $feeGuard): View
-    {
+    public function show(
+        Request $request,
+        Service $service,
+        ServiceFeeGuard $feeGuard,
+        WaOutbox $waOutbox,
+        WaTemplates $waTemplates,
+        WaSidecarClient $waClient,
+    ): View {
         /** @var User $actor */
         $actor = $request->user();
         Gate::authorize('view', $service);
@@ -374,6 +386,17 @@ class ServiceController extends Controller
 
         $trackingUrl = null;
         $trackingQrSvg = null;
+        $waEnabled = false;
+        $waConnected = false;
+        $waSettings = null;
+        $waMessages = collect();
+        $waContactMessages = collect();
+        $waMissingEvents = [];
+        $waContactTemplate = '';
+        $waCustomerPhone = '';
+        $waMeUrl = '';
+        $openWaContactModal = false;
+
         if ($isOffice) {
             $trackingUrl = route('tracking.show', [
                 'serviceCode' => $service->service_code,
@@ -384,6 +407,28 @@ class ServiceController extends Controller
             } catch (Throwable) {
                 $trackingQrSvg = null;
             }
+
+            $waEnabled = $waClient->isEnabled();
+            $waSettings = $waOutbox->getSettings();
+            if ($waEnabled) {
+                $sidecarStatus = $waClient->status();
+                $waConnected = $sidecarStatus['ok'] && $sidecarStatus['state'] === 'open';
+            }
+
+            $waMessages = $waOutbox->listForService($service->id);
+            $waContactMessages = $waMessages
+                ->filter(static fn (WaOutboxMessage $row): bool => $row->event_type === WaEventType::CONTACT)
+                ->values();
+            $waMissingEvents = $waOutbox->missingTicketEvents(
+                (bool) $service->wa_notify,
+                $service->status,
+                $waMessages,
+            );
+            $waContactTemplate = $waTemplates->buildCustomerContactMessage($service);
+            $waCustomerPhone = (string) ($service->customer?->normalized_phone ?: Phone::normalize((string) ($service->customer?->phone ?? '')));
+            $waMeUrl = $waTemplates->waMeUrl($waCustomerPhone, $waContactTemplate);
+            $openWaContactModal = $requestedModal === 'whatsapp'
+                || ($errorBags?->hasBag('wa_contact') ?? false);
         }
 
         return view('services.show', [
@@ -446,6 +491,16 @@ class ServiceController extends Controller
             'openPickupModal' => $openPickupModal,
             'trackingUrl' => $trackingUrl,
             'trackingQrSvg' => $trackingQrSvg,
+            'waEnabled' => $waEnabled,
+            'waConnected' => $waConnected,
+            'waSettings' => $waSettings,
+            'waMessages' => $waMessages,
+            'waContactMessages' => $waContactMessages,
+            'waMissingEvents' => $waMissingEvents,
+            'waContactTemplate' => $waContactTemplate,
+            'waCustomerPhone' => $waCustomerPhone,
+            'waMeUrl' => $waMeUrl,
+            'openWaContactModal' => $openWaContactModal,
         ]);
     }
 

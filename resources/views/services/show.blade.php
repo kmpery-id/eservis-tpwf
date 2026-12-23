@@ -87,7 +87,16 @@
                             <x-icon name="Printer" :size="16" />
                             Tanda Terima
                         </a>
-                        {{-- Slot WhatsApp (T16) disisipkan di sini. --}}
+                        <button
+                            aria-controls="wa-contact-modal"
+                            aria-haspopup="dialog"
+                            class="whatsapp-button icon-button"
+                            type="button"
+                            @click="$dispatch('open-modal', 'wa-contact-modal')"
+                        >
+                            <x-icon name="MessageCircle" :size="16" />
+                            WhatsApp
+                        </button>
                         <a
                             class="secondary-button icon-button"
                             href="{{ $trackingUrl }}"
@@ -202,11 +211,13 @@
             @if ($isOffice)
                 @include('services.partials._estimate-panel')
                 @include('services.partials._payment-panel')
+                @include('services.partials._whatsapp-panel')
             @endif
         </div>
 
         @if ($isOffice)
             @include('services.partials._tracking-qr-modal')
+            @include('services.partials._whatsapp-contact-modal')
         @endif
 
         @if ($shouldPollApproval)

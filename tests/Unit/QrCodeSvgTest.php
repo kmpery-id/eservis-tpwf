@@ -54,6 +54,6 @@ class QrCodeSvgTest extends TestCase
     public function test_rejects_payload_exceeding_maximum_capacity(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        QrCodeSvg::matrix(str_repeat('A', 214));
+        QrCodeSvg::matrix(str_repeat('A', 363));
     }
 }

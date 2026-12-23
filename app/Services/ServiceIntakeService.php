@@ -6,6 +6,7 @@ use App\Enums\ActivityType;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
 use App\Enums\ServiceStatus;
+use App\Enums\WaEventType;
 use App\Models\Customer;
 use App\Models\Device;
 use App\Models\Payment;
@@ -14,6 +15,8 @@ use App\Models\ServiceActivity;
 use App\Models\ServiceActivityPhoto;
 use App\Models\ServiceStatusHistory;
 use App\Models\User;
+use App\Services\WhatsApp\WaOutbox;
+use App\Services\WhatsApp\WaTemplates;
 use App\Support\Phone;
 use App\Support\PublicToken;
 use Illuminate\Http\UploadedFile;
@@ -50,6 +53,8 @@ class ServiceIntakeService
     public function __construct(
         private readonly ServiceCodeGenerator $codeGenerator,
         private readonly PhotoStorage $photoStorage,
+        private readonly ?WaOutbox $waOutbox = null,
+        private readonly ?WaTemplates $waTemplates = null,
     ) {}
 
     /**
@@ -263,7 +268,30 @@ class ServiceIntakeService
                     ]);
                 }
 
-                return $service->refresh();
+                $createdService = $service->refresh();
+
+                if ($createdService->wa_notify) {
+                    DB::afterCommit(function () use ($createdService, $normalizedPhone, $actor, $dpAmount, $dpMethod): void {
+                        $outbox = $this->waOutbox ?? app(WaOutbox::class);
+                        $templates = $this->waTemplates ?? app(WaTemplates::class);
+
+                        $snapshot = $templates->buildSnapshot($createdService, WaEventType::INTAKE, [
+                            'dpAmount' => $dpAmount,
+                            'dpMethod' => $dpAmount > 0 ? $dpMethod?->value : null,
+                        ]);
+
+                        $outbox->enqueueTicketMessage(
+                            serviceId: $createdService->id,
+                            waNotify: (bool) $createdService->wa_notify,
+                            event: WaEventType::INTAKE,
+                            recipientPhone: $normalizedPhone,
+                            snapshot: $snapshot,
+                            createdBy: $actor->id,
+                        );
+                    });
+                }
+
+                return $createdService;
             });
         } catch (Throwable $exception) {
             $this->photoStorage->deleteMany($storedNames);

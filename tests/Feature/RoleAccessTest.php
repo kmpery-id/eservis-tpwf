@@ -59,7 +59,7 @@ class RoleAccessTest extends TestCase
         $this->get('/settings')->assertRedirect('/dashboard');
     }
 
-    public function test_kepala_toko_can_access_all_routes_and_navigation_hides_settings(): void
+    public function test_kepala_toko_can_access_all_routes_and_navigation_shows_settings(): void
     {
         $kepala = User::factory()->kepalaToko()->create();
         $this->actingAsActiveUser($kepala);
@@ -68,7 +68,8 @@ class RoleAccessTest extends TestCase
         $dashboard->assertOk()
             ->assertSee('Pengguna')
             ->assertSee('Laporan')
-            ->assertDontSee('/settings');
+            ->assertSee('Pengaturan')
+            ->assertSee('/settings');
 
         $this->get('/services')->assertOk();
         $this->get('/services/new')->assertOk();

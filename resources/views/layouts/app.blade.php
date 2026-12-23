@@ -11,6 +11,7 @@
     $managementLinks = [
         ['to' => '/users', 'label' => 'Pengguna', 'icon' => 'UserCog'],
         ['to' => '/reports', 'label' => 'Laporan', 'icon' => 'BarChart3'],
+        ['to' => '/settings', 'label' => 'Pengaturan', 'icon' => 'Settings'],
     ];
 
     $mobileLinks = $isKepalaToko

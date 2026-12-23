@@ -344,6 +344,6 @@ class ServiceDetailTest extends TestCase
         DB::disableQueryLog();
 
         $this->assertSame($lightQueryCount, $heavyQueryCount);
-        $this->assertLessThanOrEqual(16, $heavyQueryCount);
+        $this->assertLessThanOrEqual(18, $heavyQueryCount);
     }
 }

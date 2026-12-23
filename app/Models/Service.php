@@ -121,4 +121,9 @@ class Service extends Model
     {
         return $this->hasOne(ServiceReview::class);
     }
+
+    public function waOutboxMessages(): HasMany
+    {
+        return $this->hasMany(WaOutboxMessage::class, 'service_id');
+    }
 }

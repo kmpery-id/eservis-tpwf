@@ -7,7 +7,7 @@ use Tests\TestCase;
 
 class UiShellTest extends TestCase
 {
-    public function test_dev_ui_kepala_toko_shows_full_navigation_without_settings(): void
+    public function test_dev_ui_kepala_toko_shows_full_navigation_including_settings(): void
     {
         $this->withoutVite();
 
@@ -19,11 +19,11 @@ class UiShellTest extends TestCase
         $response->assertSee('Manajemen');
         $response->assertSee('Pengguna');
         $response->assertSee('Laporan');
+        $response->assertSee('Pengaturan');
         $response->assertSee('Kepala Toko');
         $response->assertSee('TPWF - Sistem Informasi E-Service');
         $response->assertSee('Profil Saya');
         $response->assertSee('Keluar');
-        $response->assertDontSee('Pengaturan');
     }
 
     public function test_dev_ui_admin_service_hides_management_navigation(): void

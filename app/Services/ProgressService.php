@@ -6,10 +6,13 @@ use App\Enums\ActivityType;
 use App\Enums\ApprovalStatus;
 use App\Enums\ItemType;
 use App\Enums\ServiceStatus;
+use App\Enums\WaEventType;
 use App\Models\Service;
 use App\Models\ServiceActivity;
 use App\Models\ServiceActivityPhoto;
 use App\Models\User;
+use App\Services\WhatsApp\WaOutbox;
+use App\Services\WhatsApp\WaTemplates;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -88,6 +91,8 @@ class ProgressService
     public function __construct(
         private readonly ServiceStatusService $statusService,
         private readonly PhotoStorage $photoStorage,
+        private readonly ?WaOutbox $waOutbox = null,
+        private readonly ?WaTemplates $waTemplates = null,
     ) {}
 
     /**
@@ -152,12 +157,36 @@ class ProgressService
                 ])->errorBag('status');
             }
 
-            return $this->statusService->transition(
+            $updated = $this->statusService->transition(
                 service: $freshService,
                 toStatus: ServiceStatus::MENUNGGU_DIAMBIL,
                 note: self::DEFAULT_READY_NOTE,
                 actor: $actor,
             )->refresh();
+
+            if ($updated->wa_notify) {
+                DB::afterCommit(function () use ($updated, $actor): void {
+                    $updated->loadMissing(['customer', 'device', 'payments', 'items']);
+                    $phone = (string) ($updated->customer?->normalized_phone ?: $updated->customer?->phone ?: '');
+                    if ($phone === '') {
+                        return;
+                    }
+
+                    $outbox = $this->waOutbox ?? app(WaOutbox::class);
+                    $templates = $this->waTemplates ?? app(WaTemplates::class);
+
+                    $outbox->enqueueTicketMessage(
+                        serviceId: $updated->id,
+                        waNotify: (bool) $updated->wa_notify,
+                        event: WaEventType::READY_FOR_PICKUP,
+                        recipientPhone: $phone,
+                        snapshot: $templates->buildSnapshot($updated, WaEventType::READY_FOR_PICKUP),
+                        createdBy: $actor->id,
+                    );
+                });
+            }
+
+            return $updated;
         });
     }
 
@@ -232,7 +261,31 @@ class ProgressService
                     ]);
                 }
 
-                return $freshService->refresh();
+                $updated = $freshService->refresh();
+
+                if ($updated->wa_notify) {
+                    DB::afterCommit(function () use ($updated, $actor): void {
+                        $updated->loadMissing(['customer', 'device']);
+                        $phone = (string) ($updated->customer?->normalized_phone ?: $updated->customer?->phone ?: '');
+                        if ($phone === '') {
+                            return;
+                        }
+
+                        $outbox = $this->waOutbox ?? app(WaOutbox::class);
+                        $templates = $this->waTemplates ?? app(WaTemplates::class);
+
+                        $outbox->enqueueTicketMessage(
+                            serviceId: $updated->id,
+                            waNotify: (bool) $updated->wa_notify,
+                            event: WaEventType::PICKUP,
+                            recipientPhone: $phone,
+                            snapshot: $templates->buildSnapshot($updated, WaEventType::PICKUP),
+                            createdBy: $actor->id,
+                        );
+                    });
+                }
+
+                return $updated;
             });
         } catch (Throwable $exception) {
             if ($storedNames !== []) {
